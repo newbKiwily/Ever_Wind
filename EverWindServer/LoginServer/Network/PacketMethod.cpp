@@ -386,6 +386,7 @@ bool PacketMethod::HandlePacket(Session *session, const NetPackets::PacketHeader
             return HandleAttackTargetsPacket(*session, request);
         case NetPackets::PacketId::C2S_UPGRADE_STAT_REQUEST:
         case NetPackets::PacketId::C2S_UPGRADE_SKILL_REQUEST:
+        case NetPackets::PacketId::C2S_CHOOSE_CLASS_REQUEST:
         case NetPackets::PacketId::C2S_RESET_STATS_REQUEST:
         case NetPackets::PacketId::C2S_RESET_SKILLS_REQUEST:
             return HandleGrowthPacket(*session, request);

@@ -1,5 +1,6 @@
 #include "GameDataHub.h"
 #include <cmath>
+#include <limits>
 #include <stdexcept>
 namespace EverWind::Gameplay
 {
@@ -14,6 +15,11 @@ void GameDataHub::Validate() const
 
     for (const auto &[id, m] : monsters)
     {
+        if (!std::isfinite(m.respawnSeconds) || m.respawnSeconds < 0)
+        {
+            throw std::runtime_error("Invalid monster respawn time");
+        }
+
         if (!skills.count(m.attackSkill) || skills.at(m.attackSkill).UsesRO() || (skills.at(m.attackSkill).kind != SkillKind::SingleTarget && skills.at(m.attackSkill).kind != SkillKind::Ranged) || !std::isfinite(m.attackCooldown) || m.attackCooldown < 0 || id <= 0 || m.visual < 0 || m.stats.attack < 0 || m.stats.defence < 0 || m.experience < 0 || !std::isfinite(m.stats.moveSpeed) || m.stats.moveSpeed < 0 || !std::isfinite(m.hp) || m.hp <= 0 || !std::isfinite(m.radius) || m.radius <= 0)
         {
             throw std::runtime_error("Invalid monster definition");
@@ -65,6 +71,21 @@ void GameDataHub::Validate() const
         if (id <= 0 || !std::isfinite(s.push) || !std::isfinite(s.duration) || !std::isfinite(s.hit) || !std::isfinite(s.reach) || !std::isfinite(s.cooldown) || !std::isfinite(s.area) || !std::isfinite(s.ratio) || !std::isfinite(s.damage) || s.duration <= 0 || s.hit < 0 || s.hit > s.duration || s.reach < 0 || s.cooldown < 0 || s.area < 0 || static_cast<unsigned>(s.kind) > static_cast<unsigned>(SkillKind::Buff) || (s.kind == SkillKind::Area && s.area <= 0))
         {
             throw std::runtime_error("Invalid content skill " + std::to_string(id));
+        }
+
+        if (s.kind == SkillKind::Buff)
+        {
+            const auto validAmount = [](double amount)
+            {
+                return std::isfinite(amount) && amount >= 0 && amount <= std::numeric_limits<float>::max();
+            };
+
+            const auto &stats = s.buffStats;
+
+            if (!std::isfinite(s.buffDuration) || s.buffDuration <= 0 || s.requiresTarget || s.ro || s.impacts.size() > 1 || s.damage != 0 || s.reach != 0 || s.area != 0 || s.push != 0 || !validAmount(stats.attack) || !validAmount(stats.defence) || !validAmount(stats.speed) || (stats.attack == 0 && stats.defence == 0 && stats.speed == 0))
+            {
+                throw std::runtime_error("Invalid buff definition " + std::to_string(id));
+            }
         }
     }
 

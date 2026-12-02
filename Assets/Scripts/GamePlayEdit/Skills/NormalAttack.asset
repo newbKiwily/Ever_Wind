@@ -17,8 +17,11 @@ MonoBehaviour:
   RequiresTarget: 1
   AnimationSlot: 1
   SwingEffect: {fileID: 3200702268312031876, guid: 03544192076b90a4c9c1255c32f11ebe, type: 3}
-  SwingEffectOffset: {x: 0, y: 0, z: 0}
-  SwingEffectRotation: {x: 0, y: 0, z: 0}
+  SwingOrigin: 0
+  Icon: {fileID: 21300000, guid: 410ecbf5e85af2c4f92add4e7fa4c9a4, type: 3}
+  SwingEffectOffset: {x: 0, y: -0.2, z: 0.5}
+  SwingEffectRotation: {x: 180, y: 90, z: 90}
+  SwingEffectScale: {x: 1, y: 1, z: 1}
   EffectDelay: 0.2
   RangeDetector: {fileID: 0}
   Reach: 1.2
@@ -31,5 +34,6 @@ MonoBehaviour:
   CastEffect: {fileID: 0}
   CastEffectOffset: {x: 0, y: 0, z: 0}
   CastEffectRotation: {x: 0, y: 0, z: 0}
+  CastEffectScale: {x: 1, y: 1, z: 1}
   CastEffectTime: 0
   AuthoredTiming: 1

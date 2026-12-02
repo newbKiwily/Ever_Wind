@@ -41,6 +41,8 @@ class GameplayProcessor
 
     void RefreshStats(Player &p);
 
+    void PublishBuff(const Player &p, int id, const ActiveBuff &buff, Player *only = nullptr);
+
     void Equipment(Player &p, int slot);
 
     void QuestState(Player &p, int quest);

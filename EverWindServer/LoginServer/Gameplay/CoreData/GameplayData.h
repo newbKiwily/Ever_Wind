@@ -34,7 +34,7 @@ struct MonsterDefinition
 
     int visual = 0, experience = 10, attackSkill = 1;
 
-    float attackCooldown = 1.8f;
+    float attackCooldown = 1.8f, respawnSeconds = 10;
     float hp = 1000, radius = .45f;
 };
 
@@ -109,6 +109,11 @@ enum class SkillKind : uint16_t
     Buff
 };
 
+struct BuffStats
+{
+    double attack = 0, defence = 0, speed = 0;
+};
+
 struct Skill
 {
     float duration, hit, reach, damage, cooldown, push;
@@ -123,6 +128,10 @@ struct Skill
     bool ro = false;
 
     float spawnDelay = 0;
+
+    float buffDuration = 0;
+
+    BuffStats buffStats;
 
     bool UsesRO() const { return kind == SkillKind::Area || ro; }
     size_t ImpactCount() const { return impacts.empty() ? 1 : impacts.size(); }
@@ -143,6 +152,7 @@ struct Action
     double start = 0, end = 0, impact = 0;
 
     bool hit = false;
+    bool cooldownStarted = false;
 
     size_t nextImpact = 0;
 
@@ -196,7 +206,7 @@ struct AccountState
 {
     bool loaded = false, hasPosition = false;
 
-    int map = 0, tutorial = 0, attack = 10, defence = 3;
+    int map = 0, tutorial = 0, attack = 10, defence = 3, characterClass = 0;
 
     GrowthState growth;
 

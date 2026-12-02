@@ -13,6 +13,13 @@ struct SkillState
     double cooldownUntil = 0;
 };
 
+struct ActiveBuff
+{
+    double expiresAt;
+
+    BuffStats stats;
+};
+
 struct QuestStateEntry
 {
     int id;
@@ -37,6 +44,8 @@ class Player final : public Actor, public IDamageable
 {
   public:
     std::vector<SkillState> skills;
+
+    std::unordered_map<int, ActiveBuff> buffs;
 
     std::vector<int> attackTargets;
 
@@ -71,6 +80,7 @@ class Player final : public Actor, public IDamageable
     int tutorial = -1;
 
     GrowthState growth;
+    int characterClass = 0;
 
     double reviveAt = 0, lastSave = 0;
     double combatIdleSince = 0;
@@ -86,6 +96,10 @@ class Player final : public Actor, public IDamageable
     int DefencePower(const GameDataHub &data) const;
 
     float MoveSpeed() const;
+
+    float SkillMultiplier(int definitionId, const GameDataHub &data) const;
+    int SkillId(int slot) const;
+    int SkillSlot(int id) const;
 
     Skill EffectiveSkill(int definitionId, const GameDataHub &data) const;
 

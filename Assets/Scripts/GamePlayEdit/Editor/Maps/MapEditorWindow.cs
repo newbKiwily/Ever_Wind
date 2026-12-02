@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Linq;
+using EverWind.EntityEditing;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
@@ -11,15 +12,10 @@ namespace EverWind.MapEditing
     public sealed class MapEditorWindow : EditorWindow
     {
         [SerializeField] MapAuthoring map;
-        [SerializeField] string folderName = "NewMap";
-        [SerializeField] string contentPath;
+        [SerializeField] SceneAsset workspace;
         Vector2 scroll;
         string feedback;
-        bool preview;
-        double previousTime;
-        float previewTime;
-        ParticleSystem[] particles;
-        Animator[] animators;
+        MessageType feedbackType;
         public const string DefaultMapPath = MapEditorExport.MapsFolder + "/Common/DefaultMap.prefab";
 
         [MenuItem("Tools/EverWind/Map Editor")]
@@ -28,86 +24,90 @@ namespace EverWind.MapEditing
         void OnEnable()
         {
             minSize = new Vector2(350, 540);
-            if (string.IsNullOrEmpty(contentPath)) contentPath = MapEditorExport.ContentPath;
             SceneView.duringSceneGui += OnSceneGUI;
-            EditorApplication.update += Tick;
+            EditorSceneManager.sceneOpened += OnSceneOpened;
             Undo.undoRedoPerformed += Repaint;
-            EditorApplication.playModeStateChanged += OnPlayMode;
+            BindScene(SceneManager.GetActiveScene());
         }
 
         void OnDisable()
         {
-            StopPreview();
             SceneView.duringSceneGui -= OnSceneGUI;
-            EditorApplication.update -= Tick;
+            EditorSceneManager.sceneOpened -= OnSceneOpened;
             Undo.undoRedoPerformed -= Repaint;
-            EditorApplication.playModeStateChanged -= OnPlayMode;
         }
 
-        void OnPlayMode(PlayModeStateChange state) { if (state == PlayModeStateChange.ExitingEditMode) StopPreview(); }
+        void OnSceneOpened(Scene scene, OpenSceneMode mode) => BindScene(scene);
+
+        void BindScene(Scene scene)
+        {
+            map = scene.GetRootGameObjects().SelectMany(r => r.GetComponentsInChildren<MapAuthoring>(true)).SingleOrDefault();
+            workspace = AssetDatabase.LoadAssetAtPath<SceneAsset>(scene.path);
+            feedback = null;
+            Repaint();
+        }
 
         void Run(Action action)
         {
-            try { action(); feedback = "완료"; }
-            catch (Exception e) { feedback = e.Message; }
+            try { action(); }
+            catch (ExitGUIException) { throw; }
+            catch (Exception e) { feedback = e.Message; feedbackType = MessageType.Error; }
             Repaint();
+        }
+
+        void RunSceneAction(Action action)
+        {
+            EditorApplication.delayCall += () => { if (this != null) Run(action); };
         }
 
         void OnGUI()
         {
-            EditorGUILayout.LabelField("맵 제작 · 배치 · 추출", EditorStyles.boldLabel);
-            EditorGUILayout.HelpBox("Project의 프리팹을 Scene 뷰의 Land 위로 드래그해서 배치하세요. 용도는 프리팹 MapPlacement에서 가져옵니다. 작업 씬을 저장하면 배치 설정도 보존됩니다.", MessageType.Info);
-            using (new EditorGUI.DisabledScope(EditorApplication.isPlaying))
+            EditorGUILayout.LabelField("맵 편집", EditorStyles.boldLabel);
+            using (new EditorGUI.DisabledScope(EditorApplication.isPlayingOrWillChangePlaymode))
             {
-                map = (MapAuthoring)EditorGUILayout.ObjectField("작업 맵", map, typeof(MapAuthoring), true);
+                var selectedScene = (SceneAsset)EditorGUILayout.ObjectField("작업 맵", workspace, typeof(SceneAsset), false);
+                if (selectedScene != workspace && selectedScene != null)
+                    RunSceneAction(() => OpenWorkspace(AssetDatabase.GetAssetPath(selectedScene)));
                 using (new EditorGUILayout.HorizontalScope())
                 {
-                    if (GUILayout.Button("새 작업 씬")) Run(CreateMap);
-                    if (GUILayout.Button("선택한 맵 사용")) Run(() =>
-                    {
-                        map = Selection.activeGameObject != null ? Selection.activeGameObject.GetComponentInParent<MapAuthoring>() : null;
-                        if (map == null) throw new InvalidOperationException("MapAuthoring이 있는 작업 맵을 선택하세요.");
-                    });
-                    if (GUILayout.Button("Scene 보기")) FocusMap();
+                    if (GUILayout.Button("작업 씬 열기")) RunSceneAction(ChooseWorkspace);
+                    if (GUILayout.Button("새 작업 씬")) RunSceneAction(CreateMap);
+                    if (GUILayout.Button("Scene 보기")) Run(FocusMap);
                 }
-                if (map == null) return;
-                if (EditorUtility.IsPersistent(map)) { EditorGUILayout.HelpBox("프리팹 에셋 대신 작업 씬의 맵을 선택하세요.", MessageType.Warning); return; }
+                if (map == null)
+                {
+                    EditorGUILayout.HelpBox("MapAuthoring이 있는 작업 씬을 선택하세요.", MessageType.Info);
+                    if (!string.IsNullOrEmpty(feedback)) EditorGUILayout.HelpBox(feedback, feedbackType);
+                    return;
+                }
+                EditorGUILayout.HelpBox("몬스터·채집물의 배치용 프리팹을 Scene의 Land 위로 드래그하세요. 저장 및 업데이트를 누르면 작업 씬과 맵 파일을 저장하고 Addressables를 빌드합니다.", MessageType.Info);
                 scroll = EditorGUILayout.BeginScrollView(scroll);
                 var serialized = new SerializedObject(map);
                 serialized.Update();
-                foreach (string name in new[] { "MapId", "Version", "Land", "Geometry", "Placements", "PlayerSpawn", "BoundaryCenter", "Radius", "RespawnSeconds", "HeightOrigin", "HeightSize", "HeightStep", "SnapOnMove" })
+                foreach (string name in new[] { "MapId", "Version", "Land", "Geometry", "Placements", "PlayerSpawn", "SnapOnMove" })
                     EditorGUILayout.PropertyField(serialized.FindProperty(name), new GUIContent(Label(name)));
                 serialized.ApplyModifiedProperties();
-                if (GUILayout.Button("DefaultMap 기준 적용")) Run(ApplyDefaultMapSettings);
-                EditorGUILayout.Space();
                 if (GUILayout.Button("모든 배치물 Land 높이 맞춤")) Run(() =>
                 {
-                    StopPreview(); Physics.SyncTransforms();
+                    Physics.SyncTransforms();
                     foreach (var p in map.GetComponentsInChildren<MapPlacement>()) MapEditorExport.Snap(map, p, true);
                     EditorSceneManager.MarkSceneDirty(map.gameObject.scene);
                 });
                 if (Selection.activeGameObject != null && Selection.activeGameObject.GetComponentInParent<MapPlacement>() is MapPlacement selected && selected.transform.IsChildOf(map.transform))
                 {
-                    EditorGUILayout.LabelField("선택 배치물: " + selected.name, EditorStyles.boldLabel);
+                    EditorGUILayout.LabelField("선택 배치물 · " + selected.name, EditorStyles.boldLabel);
                     var marker = new SerializedObject(selected);
                     marker.Update();
-                    foreach (string name in new[] { "Kind", "DefinitionId", "InstanceId", "AlignRendererBottom", "HeightOffset", "OverrideRespawn", "RespawnSeconds" })
-                    {
+                    foreach (string name in new[] { "Kind", "DefinitionId", "InstanceId", "AlignRendererBottom", "HeightOffset" })
                         using (new EditorGUI.DisabledScope(name == "Kind"))
                             EditorGUILayout.PropertyField(marker.FindProperty(name), new GUIContent(Label(name)));
-                    }
                     marker.ApplyModifiedProperties();
                 }
                 EditorGUILayout.Space();
-                if (GUILayout.Button(preview ? "미리보기 중지" : "애니메이션·파티클 미리보기")) Run(() => { if (preview) StopPreview(); else StartPreview(); });
-                EditorGUILayout.HelpBox("미리보기는 외형 재생입니다. 서버 AI·전투 시뮬레이션은 실행하지 않습니다.", MessageType.None);
-                EditorGUILayout.Space();
-                EditorGUILayout.LabelField("추출", EditorStyles.boldLabel);
-                contentPath = EditorGUILayout.TextField("서버 기준 파일", contentPath);
-                folderName = EditorGUILayout.TextField("Maps 하위 새 폴더", folderName);
-                if (GUILayout.Button("서버 TXT 위치 선택 후 추출")) Run(Export);
-                if (GUILayout.Button("작업 씬 저장")) Run(() => { StopPreview(); EditorSceneManager.SaveScene(map.gameObject.scene); });
-                if (!string.IsNullOrEmpty(feedback)) EditorGUILayout.HelpBox(feedback, MessageType.Info);
+                if (!string.IsNullOrEmpty(map.ServerMapPath)) EditorGUILayout.LabelField("서버 맵", map.ServerMapPath, EditorStyles.wordWrappedLabel);
+                if (!string.IsNullOrEmpty(map.VisualPrefabPath)) EditorGUILayout.LabelField("클라이언트 맵", map.VisualPrefabPath, EditorStyles.wordWrappedLabel);
+                if (GUILayout.Button("저장 및 업데이트")) RunSceneAction(SaveWorkspace);
+                if (!string.IsNullOrEmpty(feedback)) EditorGUILayout.HelpBox(feedback, feedbackType);
                 EditorGUILayout.EndScrollView();
             }
         }
@@ -119,87 +119,83 @@ namespace EverWind.MapEditing
                 case "MapId": return "맵 ID"; case "Version": return "맵 버전";
                 case "Land": return "Land (지면 Collider 루트)"; case "Geometry": return "고정 지형·건물 루트";
                 case "Placements": return "배치물 루트"; case "PlayerSpawn": return "플레이어 스폰";
-                case "BoundaryCenter": return "맵 중심 XZ"; case "Radius": return "맵 반경";
-                case "RespawnSeconds": return "리스폰 시간"; case "HeightOrigin": return "높이 격자 시작 XZ";
-                case "HeightSize": return "높이 격자 크기 XZ"; case "HeightStep": return "높이 격자 간격";
                 case "SnapOnMove": return "이동 후 자동 높이 맞춤"; case "Kind": return "용도";
                 case "DefinitionId": return "서버 정의 ID"; case "InstanceId": return "스폰 개체 ID";
                 case "AlignRendererBottom": return "모델 바닥 기준 정렬"; case "HeightOffset": return "추가 높이 보정";
-                case "OverrideRespawn": return "개별 리스폰 시간 사용"; default: return name;
+                default: return name;
             }
+        }
+
+        void ChooseWorkspace()
+        {
+            string file = EditorUtility.OpenFilePanel("작업 씬 열기", MapEditorExport.MapsFolder + "/Workspaces", "unity");
+            if (!string.IsNullOrEmpty(file)) OpenWorkspace(FileUtil.GetProjectRelativePath(file));
+        }
+
+        public void OpenWorkspace(string path)
+        {
+            if (AssetDatabase.LoadAssetAtPath<SceneAsset>(path) == null)
+                throw new InvalidOperationException("프로젝트 안의 작업 씬을 선택하세요.");
+            if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
+            BindScene(EditorSceneManager.OpenScene(path));
+            if (map == null) throw new InvalidOperationException("선택한 씬에 MapAuthoring 작업 맵이 없습니다.");
+            feedback = "Map" + map.MapId + " 작업 씬 열림";
+            feedbackType = MessageType.Info;
+            FocusMap();
         }
 
         public void CreateMap()
         {
             var defaultMap = AssetDatabase.LoadAssetAtPath<GameObject>(DefaultMapPath);
-            if (defaultMap == null) throw new FileNotFoundException("기본 월드가 없습니다: " + DefaultMapPath);
-            StopPreview();
+            if (defaultMap == null) throw new FileNotFoundException("기본 월드가 없습니다.", DefaultMapPath);
             if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
-            Scene scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+            var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
             var root = new GameObject("Map_Workspace");
             SceneManager.MoveGameObjectToScene(root, scene);
             map = root.AddComponent<MapAuthoring>();
-            foreach (string name in new[] { "Land", "Geometry", "Placements" })
-            {
-                var child = new GameObject(name); child.transform.SetParent(root.transform, false);
-                if (name == "Land") map.Land = child.transform;
-                if (name == "Geometry") map.Geometry = child.transform;
-                if (name == "Placements") map.Placements = child.transform;
-            }
+            workspace = null;
+            var geometry = new GameObject("Geometry");
+            geometry.transform.SetParent(root.transform, false);
+            map.Geometry = geometry.transform;
+            var placements = new GameObject("Placements");
+            placements.transform.SetParent(root.transform, false);
+            map.Placements = placements.transform;
             var world = (GameObject)PrefabUtility.InstantiatePrefab(defaultMap, scene);
             world.transform.SetParent(map.Geometry, false);
-            var terrain = world.GetComponentsInChildren<Transform>(true).FirstOrDefault(t => t.name == "Terrain");
-            if (terrain == null) throw new InvalidOperationException("DefaultMap에 Terrain 루트가 필요합니다.");
-            UnityEngine.Object.DestroyImmediate(map.Land.gameObject);
-            map.Land = terrain;
+            map.Land = world.GetComponentsInChildren<Transform>(true).FirstOrDefault(t => t.name == "Terrain");
+            if (map.Land == null) throw new InvalidOperationException("DefaultMap에 Terrain 루트가 필요합니다.");
             Physics.SyncTransforms();
-            DefaultMapSettings.ApplyTo(map);
             var center = DefaultMapSettings.Center;
             map.PlayerSpawn = new Vector3(center.x, MapEditorExport.Height(map, new Vector3(center.x, 0, center.y)), center.y);
             Undo.RegisterCreatedObjectUndo(root, "새 맵");
-            Selection.activeGameObject = root;
+            feedback = "새 작업 맵 생성";
+            feedbackType = MessageType.Info;
             FocusMap();
         }
 
         void FocusMap()
         {
-            var view = EditorWindow.GetWindow<SceneView>(); view.Show();
-            if (map != null)
-            {
-                Selection.activeGameObject = map.gameObject;
-                view.Frame(new Bounds(map.PlayerSpawn, new Vector3(map.Radius * 2, 10, map.Radius * 2)), true);
-            }
-        }
-
-        public void ApplyDefaultMapSettings()
-        {
-            if (map == null) throw new InvalidOperationException("작업 맵을 선택하세요.");
-            Undo.RecordObject(map, "DefaultMap 기준 적용");
-            DefaultMapSettings.ApplyTo(map);
-            EditorUtility.SetDirty(map);
-            EditorSceneManager.MarkSceneDirty(map.gameObject.scene);
-        }
-
-        void AssignId(MapPlacement marker)
-        {
-            if (marker.InstanceId > 0 || marker.Kind == MapPlacementKind.Decoration) return;
-            int next = 10000;
-            var ids = map.GetComponentsInChildren<MapPlacement>().Where(p => p != marker).Select(p => p.InstanceId).ToHashSet();
-            while (ids.Contains(next)) next++;
-            marker.InstanceId = next;
+            if (map == null) return;
+            var view = GetWindow<SceneView>();
+            view.Show();
+            Selection.activeGameObject = map.gameObject;
+            view.Frame(new Bounds(map.PlayerSpawn, new Vector3(map.Radius * 2, 10, map.Radius * 2)), true);
         }
 
         public GameObject Place(GameObject asset, Vector3 point)
         {
             if (asset == null || !PrefabUtility.IsPartOfPrefabAsset(asset)) throw new InvalidOperationException("프리팹 에셋을 지정하세요.");
-            StopPreview();
             var go = (GameObject)PrefabUtility.InstantiatePrefab(asset, map.gameObject.scene);
             Undo.RegisterCreatedObjectUndo(go, "프리팹 배치");
-            go.transform.SetParent(map.Placements, true); go.transform.position = point;
+            go.transform.SetParent(map.Placements, true);
+            go.transform.position = point;
             var marker = go.GetComponent<MapPlacement>() ?? Undo.AddComponent<MapPlacement>(go);
             marker.InstanceId = 0;
-            AssignId(marker);
-            Physics.SyncTransforms(); MapEditorExport.Snap(map, marker, false);
+            MapEditorExport.AssignPlacementIds(map);
+            Physics.SyncTransforms();
+            MapEditorExport.Snap(map, marker, false);
+            PrefabUtility.RecordPrefabInstancePropertyModifications(marker);
+            PrefabUtility.RecordPrefabInstancePropertyModifications(go.transform);
             Selection.activeGameObject = go;
             EditorSceneManager.MarkSceneDirty(map.gameObject.scene);
             return go;
@@ -209,89 +205,69 @@ namespace EverWind.MapEditing
         {
             if (map == null || map.Land == null || EditorApplication.isPlaying) return;
             var e = Event.current;
-            if (!preview && map.SnapOnMove && e.type == EventType.MouseUp && e.button == 0)
+            if (map.SnapOnMove && e.type == EventType.MouseUp && e.button == 0)
                 foreach (var p in Selection.transforms.Select(t => t.GetComponentInParent<MapPlacement>()).Where(p => p != null && p.transform.IsChildOf(map.transform)).Distinct())
                     Run(() => MapEditorExport.Snap(map, p, true));
             if (e.type != EventType.DragUpdated && e.type != EventType.DragPerform) return;
             var assets = DragAndDrop.objectReferences.OfType<GameObject>().Where(PrefabUtility.IsPartOfPrefabAsset).ToArray();
             if (assets.Length == 0) return;
-            StopPreview();
-            Vector3 point;
             try
             {
-                if (!MapEditorExport.GroundPoint(map, HandleUtility.GUIPointToWorldRay(e.mousePosition), out point))
-                {
+                if (!MapEditorExport.GroundPoint(map, HandleUtility.GUIPointToWorldRay(e.mousePosition), out var point))
                     DragAndDrop.visualMode = DragAndDropVisualMode.Rejected;
-                    e.Use();
-                    return;
+                else
+                {
+                    DragAndDrop.visualMode = DragAndDropVisualMode.Copy;
+                    Handles.color = Color.cyan;
+                    Handles.DrawWireDisc(point, Vector3.up, .5f);
+                    if (e.type == EventType.DragPerform)
+                    {
+                        DragAndDrop.AcceptDrag();
+                        foreach (var asset in assets) Place(asset, point);
+                    }
                 }
             }
-            catch (Exception error)
-            {
-                DragAndDrop.visualMode = DragAndDropVisualMode.Rejected;
-                if (e.type == EventType.DragPerform) feedback = error.Message;
-                e.Use();
-                return;
-            }
-            Handles.color = Color.cyan;
-            Handles.DrawWireDisc(point, Vector3.up, .5f);
-            DragAndDrop.visualMode = DragAndDropVisualMode.Copy;
-            if (e.type == EventType.DragPerform)
-            {
-                DragAndDrop.AcceptDrag();
-                foreach (var asset in assets) Run(() => Place(asset, point));
-            }
+            catch (Exception error) { feedback = error.Message; feedbackType = MessageType.Error; DragAndDrop.visualMode = DragAndDropVisualMode.Rejected; }
             e.Use();
             view.Repaint();
         }
 
-        public void StartPreview()
+        public void SaveWorkspace()
         {
-            if (AnimationMode.InAnimationMode()) throw new InvalidOperationException("다른 애니메이션 미리보기를 먼저 종료하세요.");
-            particles = map.GetComponentsInChildren<ParticleSystem>();
-            animators = map.GetComponentsInChildren<Animator>().Where(a => a.runtimeAnimatorController != null).ToArray();
-            AnimationMode.StartAnimationMode(); preview = true; previousTime = EditorApplication.timeSinceStartup; previewTime = 0;
-        }
-
-        public void StopPreview()
-        {
-            if (!preview) return;
-            preview = false;
-            AnimationMode.StopAnimationMode();
-            if (particles != null) foreach (var p in particles) if (p != null) p.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
-            particles = null; animators = null; SceneView.RepaintAll();
-        }
-
-        void Tick()
-        {
-            if (!preview) return;
-            if (map == null) { StopPreview(); return; }
-            float dt = Mathf.Min(.05f, (float)(EditorApplication.timeSinceStartup - previousTime));
-            previousTime = EditorApplication.timeSinceStartup; previewTime += dt;
-            foreach (var p in particles) if (p != null && p.transform.parent?.GetComponentInParent<ParticleSystem>() == null) p.Simulate(dt, true, false);
-            AnimationMode.BeginSampling();
+            if (map == null) throw new InvalidOperationException("작업 씬을 선택하세요.");
+            string scenePath = map.gameObject.scene.path;
+            if (string.IsNullOrEmpty(scenePath))
+                scenePath = EditorUtility.SaveFilePanelInProject("작업 씬 저장 위치", "Map" + map.MapId + "_Workspace", "unity", "작업 씬을 저장하세요.", MapEditorExport.MapsFolder + "/Workspaces");
+            if (string.IsNullOrEmpty(scenePath)) return;
+            string serverPath = map.ServerMapPath;
+            string existingServer = "EverWindServer/LoginServer/Content/MapData/Maps/Map" + map.MapId + ".txt";
+            if (string.IsNullOrEmpty(serverPath) && File.Exists(existingServer)) serverPath = existingServer;
+            if (string.IsNullOrEmpty(serverPath))
+                serverPath = EditorUtility.SaveFilePanel("서버 맵 TXT 저장 위치", Path.GetFullPath("EverWindServer/LoginServer/Content/MapData/Maps"), "Map" + map.MapId, "txt");
+            if (string.IsNullOrEmpty(serverPath)) return;
+            string visualPath = map.VisualPrefabPath;
+            if (string.IsNullOrEmpty(visualPath))
+            {
+                var candidates = AssetDatabase.FindAssets("Map" + map.MapId + "Visual t:Prefab", new[] { MapEditorExport.MapsFolder })
+                    .Select(AssetDatabase.GUIDToAssetPath).Where(p => Path.GetFileName(p) == "Map" + map.MapId + "Visual.prefab").ToArray();
+                if (candidates.Length == 1) visualPath = candidates[0];
+            }
+            if (string.IsNullOrEmpty(visualPath))
+                visualPath = EditorUtility.SaveFilePanelInProject("클라이언트 맵 프리팹 저장 위치", "Map" + map.MapId + "Visual", "prefab", "기존 출력 프리팹이 있으면 해당 파일을 선택하세요.", MapEditorExport.MapsFolder);
+            if (string.IsNullOrEmpty(visualPath)) return;
+            MapEditorExport.Export(map, serverPath, "Map" + map.MapId, MapEditorExport.ContentPath, visualPath, scenePath);
+            workspace = AssetDatabase.LoadAssetAtPath<SceneAsset>(scenePath);
             try
             {
-                foreach (var a in animators) if (a != null)
-                {
-                    var clips = a.runtimeAnimatorController.animationClips;
-                    var clip = clips.FirstOrDefault(c => c.name.IndexOf("idle", StringComparison.OrdinalIgnoreCase) >= 0) ?? clips.FirstOrDefault();
-                    if (clip != null && clip.length > 0) AnimationMode.SampleAnimationClip(a.gameObject, clip, previewTime % clip.length);
-                }
+                EntityEditorGenerate.BuildContent();
+                feedback = "작업 씬·클라이언트 프리팹·서버 맵 저장 및 Addressables 빌드 완료";
+                feedbackType = MessageType.Info;
             }
-            finally { AnimationMode.EndSampling(); }
-            SceneView.RepaintAll();
-        }
-
-        void Export()
-        {
-            StopPreview();
-            string file = EditorUtility.SaveFilePanel("서버 맵 TXT 저장 위치", Path.GetFullPath("EverWindServer/LoginServer/Content/MapData/Maps"), "Map" + map.MapId, "txt");
-            if (string.IsNullOrEmpty(file)) return;
-            Physics.SyncTransforms();
-            string result = MapEditorExport.Export(map, file, folderName, contentPath);
-            EditorUtility.DisplayDialog("맵 추출 완료", "서버 맵: " + file + "\n클라이언트 프리팹: " + result, "확인");
-            EditorGUIUtility.PingObject(AssetDatabase.LoadAssetAtPath<GameObject>(result));
+            catch (Exception e)
+            {
+                feedback = "맵은 저장됐지만 Addressables 빌드에 실패했습니다. Tools > EverWind > Rebuild Addressables에서 다시 빌드할 수 있습니다.\n" + e.Message;
+                feedbackType = MessageType.Error;
+            }
         }
     }
 }

@@ -38,19 +38,10 @@ Error AttackImpactValidator::Validate(const ValidationContext &context) const
         // 범위기는 클라이언트 탐지를 인정하고 서버는 대상별 거리만 재검사한다.
         return t.kind == EntityKind::Monster ? Error::None : Error::MissingTarget;
     }
-    else
+    if (a.kind == EntityKind::Player && !world.InRange(a, t, s.reach))
     {
-        if (a.hp <= 0)
-        {
-            return Error::Dead;
-        }
-
-        if (!world.InRange(a, t, s.reach))
-        {
-            return Error::OutOfRange;
-        }
+        return Error::OutOfRange;
     }
-
     return Geometry(*context.space, a.p, t.p, 0, a.id, t.id);
 }
 }

@@ -31,6 +31,7 @@ enum class PacketId : uint16_t
     C2S_UPGRADE_SKILL_REQUEST = 0x615,
     C2S_RESET_STATS_REQUEST = 0x616,
     C2S_RESET_SKILLS_REQUEST = 0x617,
+    C2S_CHOOSE_CLASS_REQUEST = 0x618,
     S2C_ACK = 0x701,
     S2C_WELCOME = 0x702,
     S2C_SPAWN = 0x703,
@@ -51,6 +52,8 @@ enum class PacketId : uint16_t
     S2C_SAVED = 0x712,
     S2C_GROWTH = 0x713,
     S2C_SKILL_RANK = 0x714,
+    S2C_BUFF_APPLIED = 0x715,
+    S2C_CLASS_STATE = 0x716,
     C2S_LOGIN_REQ = 0x100,
     S2C_LOGIN_ACK = 0x101,
     C2S_SIGNUP_REQ = 0x102,
@@ -106,99 +109,6 @@ struct PacketHeader
 namespace NetPackets
 {
 #pragma pack(push, 1)
-struct PKT_C2S_ATTACK_REQ
-{
-    int32_t instanceId;
-
-    float damage;
-};
-#pragma pack(pop)
-}
-
-namespace NetPackets
-{
-#pragma pack(push, 1)
-struct PKT_C2S_ENEMY_DEAD_REQ
-{
-    int32_t instanceId;
-};
-#pragma pack(pop)
-}
-
-namespace NetPackets
-{
-#pragma pack(push, 1)
-struct PKT_COMBAT_STATE_SYNC
-{
-    int32_t UserDBID;
-
-    uint8_t isCombat;
-};
-#pragma pack(pop)
-}
-
-namespace NetPackets
-{
-#pragma pack(push, 1)
-struct PKT_DEAD_SYNC
-{
-    int32_t UserDBID;
-
-    uint8_t isStart;
-};
-#pragma pack(pop)
-}
-
-namespace NetPackets
-{
-#pragma pack(push, 1)
-struct PKT_ENEMY_ATTACK_ANIM
-{
-    int32_t instanceId;
-};
-#pragma pack(pop)
-}
-
-namespace NetPackets
-{
-#pragma pack(push, 1)
-struct PKT_ENEMY_MOVE_SYNC
-{
-    int32_t instanceId;
-
-    float posX, posY, posZ;
-};
-#pragma pack(pop)
-}
-
-namespace NetPackets
-{
-#pragma pack(push, 1)
-struct PKT_ENEMY_SPAWN
-{
-    int32_t instanceId;
-    int32_t enemyId;
-
-    float posX, posY, posZ;
-};
-#pragma pack(pop)
-}
-
-namespace NetPackets
-{
-#pragma pack(push, 1)
-struct PKT_INTERACT_SYNC
-{
-    int32_t UserDBID;
-
-    uint8_t isStart;
-};
-#pragma pack(pop)
-}
-
-namespace NetPackets
-{
-#pragma pack(push, 1)
 struct PKT_INVENTORY_ITEM
 {
     char ItemId[32];
@@ -242,87 +152,6 @@ struct PKT_LOGIN_REQ
 namespace NetPackets
 {
 #pragma pack(push, 1)
-struct PKT_LOGOUT_ACK
-{
-    int32_t UserDBID;
-};
-#pragma pack(pop)
-}
-
-namespace NetPackets
-{
-#pragma pack(push, 1)
-struct PKT_MAP_CHANGE_ACK
-{
-    int32_t MapId;
-
-    float PosX;
-    float PosY;
-    float PosZ;
-};
-#pragma pack(pop)
-}
-
-namespace NetPackets
-{
-#pragma pack(push, 1)
-struct PKT_MAP_CHANGE_REQ
-{
-    int32_t UserDBID;
-    int32_t TargetMapId;
-};
-#pragma pack(pop)
-}
-
-namespace NetPackets
-{
-#pragma pack(push, 1)
-struct PKT_MOVE_SYNC
-{
-    int32_t UserDBID;
-
-    float PosX, PosY, PosZ;
-    float Speed;
-
-    uint32_t Timestamp;
-};
-#pragma pack(pop)
-}
-
-namespace NetPackets
-{
-#pragma pack(push, 1)
-struct PKT_ONESHOT_ANIM_SYNC
-{
-    int32_t UserDBID;
-    int32_t AnimCode;
-};
-#pragma pack(pop)
-}
-
-namespace NetPackets
-{
-#pragma pack(push, 1)
-struct PKT_PLAYER_LIST_ACK
-{
-    int32_t UserDBID;
-};
-#pragma pack(pop)
-}
-
-namespace NetPackets
-{
-#pragma pack(push, 1)
-struct PKT_PLAYER_LIST_RUNTIME_ACK
-{
-    int32_t UserDBID;
-};
-#pragma pack(pop)
-}
-
-namespace NetPackets
-{
-#pragma pack(push, 1)
 struct PKT_QUEST_DATA
 {
     int32_t questId;
@@ -330,41 +159,6 @@ struct PKT_QUEST_DATA
     int32_t rewardClaimed;
     int32_t conditionCount;
     int32_t currentCounts[MAX_QUEST_PROGRESS_COUNT];
-};
-#pragma pack(pop)
-}
-
-namespace NetPackets
-{
-#pragma pack(push, 1)
-struct PKT_QUEST_RESET
-{
-    int32_t userDbId;
-};
-#pragma pack(pop)
-}
-
-namespace NetPackets
-{
-#pragma pack(push, 1)
-struct PKT_S2C_ENEMY_DAMAGED
-{
-    int32_t instanceId;
-
-    float currentHp;
-    float damageAmount;
-
-    int32_t ownerDbId;
-};
-#pragma pack(pop)
-}
-
-namespace NetPackets
-{
-#pragma pack(push, 1)
-struct PKT_S2C_ENEMY_DEAD_ACK
-{
-    int32_t instanceId;
 };
 #pragma pack(pop)
 }

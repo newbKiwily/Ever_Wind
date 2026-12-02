@@ -216,9 +216,6 @@ MonoBehaviour:
   Panel: 0
   Command: 0
   Value: 0
-  InteractionEffect: {fileID: 0}
-  EffectOffset: {x: 0, y: 0}
-  EffectScale: 1
   Kind: 0
   Key: 0
   ItemImage: {fileID: 3082075645541916989}

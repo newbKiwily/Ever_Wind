@@ -1,0 +1,44 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 01d177220b020ad41b36b975de501b8b, type: 3}
+  m_Name: Fury
+  m_EditorClassIdentifier: Assembly-CSharp::EverWind.Gameplay.BuffSkill
+  Id: 4
+  Kind: 3
+  RequiresTarget: 0
+  AnimationSlot: 4
+  SwingEffect: {fileID: 0}
+  SwingOrigin: 0
+  Icon: {fileID: 21300000, guid: 15e9f632d01bbeb4a8db738ea42f0264, type: 3}
+  SwingEffectOffset: {x: 0, y: 0, z: 0}
+  SwingEffectRotation: {x: 0, y: 0, z: 0}
+  SwingEffectScale: {x: 1, y: 1, z: 1}
+  EffectDelay: 0.2
+  RangeDetector: {fileID: 0}
+  Reach: 0
+  Damage: 0
+  AttackDuration: 1.5333334
+  Cooldown: 15
+  AttackTimes:
+  - 0.5
+  Animation: {fileID: -203655887218126122, guid: e30c180fd53b29d4fa8f86b3aab76167, type: 3}
+  CastEffect: {fileID: 2533236232742588401, guid: 924292898bb53f7419b1db1e5fd9db61, type: 3}
+  CastEffectOffset: {x: 0, y: -1, z: 0}
+  CastEffectRotation: {x: 0, y: 0, z: 0}
+  CastEffectScale: {x: 1, y: 1, z: 1}
+  CastEffectTime: 0
+  AuthoredTiming: 1
+  BuffDuration: 10
+  BuffTime: 0.6
+  AttackBonus: 5
+  DefenceBonus: 3
+  MoveSpeedBonus: 0.5

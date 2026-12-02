@@ -19,8 +19,8 @@ public sealed class TextRenderManager : MonoBehaviour
     private bool _playing;
     private int _phase = -1;
     private bool _cleared;
-    private static readonly string[] StepIds = { "CameraT", "MoveT", "CombatT", "InteractT", "CraftT", "EquipT" };
-    private static readonly int[] ClearIndices = { 2, 2, 6, 3, 3, 3 };
+    private static readonly string[] StepIds = { "CameraT", "MoveT", "CombatT", "InteractT", "CraftT", "EquipT", "SkillPointsT", "StatPointsT" };
+    private static readonly int[] ClearIndices = { 2, 2, 6, 3, 3, 3, 2, 2 };
 
     private void Awake()
     {
@@ -30,6 +30,8 @@ public sealed class TextRenderManager : MonoBehaviour
     }
     private void BuildTextData()
     {
+        _textData.Add("SkillPointsT", new[] { "스킬을 강화해 보세요.", "K키로 성장창을 열고 스킬의 + 버튼을 누른 뒤 적용하기를 누르세요.", "스킬 강화가 완료됐습니다.", "다음은 스탯 포인트입니다." });
+        _textData.Add("StatPointsT", new[] { "스탯을 강화해 보세요.", "K키로 성장창을 열고 공격력·방어력·이동 속도 중 하나에 포인트를 준 뒤 적용하기를 누르세요.", "캐릭터가 성장했습니다.", "튜토리얼을 완료했습니다." });
         _textData.Add("CameraT", new string[]
         {
             "안녕하세요. 여긴 튜토리얼 필드입니다. ",
@@ -96,15 +98,16 @@ public sealed class TextRenderManager : MonoBehaviour
             "그 후에 I를 눌러 장비아이템을 클릭하여 보세요.",
             "잘했습니다!",
             "장비 아이템을 장착하여 캐릭터를 성장시킬 수 있습니다.",
-            "튜토리얼을 종료합니다."
+            "다음은 스킬과 스탯 강화입니다."
         });
     }
 
-    private void OnEnable() { PlayEvents.UIStateChanged += Apply; PlayEvents.EvUIStateRequested(); }
-    private void OnDisable() { PlayEvents.UIStateChanged -= Apply; ResetPresentation(); }
 
-    private void Apply(InGameUIState state)
+    private void OnDisable() { ResetPresentation(); }
+
+    public void Apply(InGameUIState state)
     {
+        if (!state.Ready) { ResetPresentation(); return; }
         int phase = state.TutorialPhase;
         if (!state.Ready || state.Dead || phase < 0 || phase >= StepIds.Length)
         {
@@ -182,4 +185,3 @@ public sealed class TextRenderManager : MonoBehaviour
         if (DialoguePanel != null) DialoguePanel.SetActive(false);
     }
 }
-

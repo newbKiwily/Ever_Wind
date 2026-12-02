@@ -265,7 +265,7 @@ public sealed class AttackAction : PlayerAction
         if (Skill == null) return ActionResult.Restricted;
         var check = Skill.CheckRange(this, reach);
         if (check != ActionResult.Running) return check;
-        RequestId = Actor.Send(new Request { Kind = RequestKind.Attack, Target = Target.EntityId, Definition = Skill.Id, Position = Skill.Center(Actor.transform, Target.transform) }, callback);
+        RequestId = Actor.Send(new Request { Kind = RequestKind.Attack, Target = Target != null ? Target.EntityId : 0, Definition = Skill.Id, Position = Skill.Center(Actor.transform, Target != null ? Target.transform : null) }, callback);
         return ActionResult.Waiting;
     }
 }

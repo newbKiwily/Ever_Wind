@@ -6,8 +6,6 @@ public sealed class RangedSkill : SkillDefinition
     public ROSpawnPoint SpawnPoint = ROSpawnPoint.Target;
     public UnityEngine.Vector3 Offset;
     public float SpawnTime, ServerRadius = 3;
-    public UnityEngine.GameObject ROModel;
-    public UnityEngine.Vector3 ROModelOffset, ROModelRotation;
     public SkillRangeDetector.Shape[] DetectionShapes = { new SkillRangeDetector.Shape { Radius = 2 } };
     public override bool NeedsTarget => SpawnPoint != ROSpawnPoint.Caster;
     void OnEnable() { Kind = SkillKind.Ranged; NormalizeSpawnPoint(); }

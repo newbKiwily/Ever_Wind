@@ -1,0 +1,46 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4dfe8126ca4df06498bd9c09afa3f06d, type: 3}
+  m_Name: Ulti
+  m_EditorClassIdentifier: Assembly-CSharp::EverWind.Gameplay.RangedSkill
+  Id: 5
+  Kind: 1
+  RequiresTarget: 1
+  AnimationSlot: 5
+  SwingEffect: {fileID: 2433282508537954060, guid: 3ef3ae421f71c5c4e97fe12dc2fc6312, type: 3}
+  SwingOrigin: 0
+  Icon: {fileID: 21300000, guid: b0ac9062518edc549a1bd79456c39c53, type: 3}
+  SwingEffectOffset: {x: 0, y: 0, z: 0}
+  SwingEffectRotation: {x: 0, y: 0, z: 0}
+  SwingEffectScale: {x: 1, y: 1, z: 1}
+  EffectDelay: 1.5
+  RangeDetector: {fileID: 185173095430613420, guid: 418ea49fd3111584fba77a4b2d95df8d, type: 3}
+  Reach: 3
+  Damage: 50
+  AttackDuration: 3
+  Cooldown: 5
+  AttackTimes:
+  - 1.5000004
+  Animation: {fileID: -203655887218126122, guid: a7226ce5de7f22945986888c69337d9d, type: 3}
+  CastEffect: {fileID: 8764043878647920493, guid: c4ed38c72957f2241ad144a1614956d9, type: 3}
+  CastEffectOffset: {x: 0, y: 0, z: 0}
+  CastEffectRotation: {x: 270, y: 0, z: 0}
+  CastEffectScale: {x: 0.5, y: 0.5, z: 0.5}
+  CastEffectTime: 0
+  AuthoredTiming: 1
+  SpawnPoint: 1
+  Offset: {x: 0, y: 0, z: 0}
+  SpawnTime: 1
+  ServerRadius: 2
+  DetectionShapes:
+  - Origin: {x: 0, y: 0, z: 0}
+    Radius: 2

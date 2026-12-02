@@ -9,53 +9,41 @@ MonoBehaviour:
   m_GameObject: {fileID: 0}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 2181b1ebab56ee34c938b56fb34c3ea8, type: 3}
+  m_Script: {fileID: 11500000, guid: 717862277a1a2554aac3a3c5eb381097, type: 3}
   m_Name: PlayerProfile
-  m_EditorClassIdentifier: Assembly-CSharp::EverWind.Gameplay.ActionVisualProfile
+  m_EditorClassIdentifier: Assembly-CSharp::EverWind.Gameplay.PlayerVisualProfile
   Controller: {fileID: 22100000, guid: 8c5bfbdfce120a14bb13bf1d0a68d155, type: 2}
   VisualOffset: {x: 0, y: 0, z: 0}
   VisualEuler: {x: 0, y: 0, z: 0}
   VisualScale: 1
   DeadHeightOffset: -0.35
-  Idle: Idle
-  Run: Run
-  CombatIdle: CombatIdle
-  CombatRun: CombatRun
-  Gather: Gather
-  Damaged: Damaged
-  Knockback: Knockback
-  Dead: Dead
-  Attacks:
-  - Attack1
-  Clips:
-  - State: Idle
-    Clip: {fileID: 7400000, guid: 19461e490ece6fb4091eb895decb51c6, type: 3}
-  - State: Run
-    Clip: {fileID: 7400000, guid: 8fe51282281116f41bae153be0a57640, type: 3}
-  - State: CombatIdle
-    Clip: {fileID: -203655887218126122, guid: 7b1f5e568d350eb459273e8da97bb81a, type: 3}
-  - State: CombatRun
-    Clip: {fileID: -203655887218126122, guid: fa6ef786a5493024a9a799b24a351c3a, type: 3}
-  - State: Attack1
-    Clip: {fileID: -203655887218126122, guid: 0630453d3f3204842b4c9274ee55986b, type: 3}
-  - State: Gather
-    Clip: {fileID: -203655887218126122, guid: f48aa679358126a4983f27b6f6be21a9, type: 3}
-  - State: Damaged
-    Clip: {fileID: -203655887218126122, guid: dbe9fcd9277c35448bf15a6db82eb09b, type: 3}
-  - State: Dead
-    Clip: {fileID: -203655887218126122, guid: cba6910e52718d54292583e53a7f4b7b, type: 3}
-  - State: Knockback
-    Clip: {fileID: -203655887218126122, guid: 7039bbca555d01b4cbd526a06426e6ac, type: 3}
-  - State: Success
-    Clip: {fileID: -203655887218126122, guid: 59cd60051d4e1d8469f2638d813f144b, type: 3}
-  Skills:
-  - {fileID: -203655887218126122, guid: 0630453d3f3204842b4c9274ee55986b, type: 3}
-  - {fileID: 0}
-  - {fileID: 0}
-  - {fileID: 0}
-  - {fileID: 0}
+  Idle: {fileID: 7400000, guid: 19461e490ece6fb4091eb895decb51c6, type: 3}
+  Run: {fileID: 7400000, guid: 8fe51282281116f41bae153be0a57640, type: 3}
+  Damaged: {fileID: -203655887218126122, guid: dbe9fcd9277c35448bf15a6db82eb09b, type: 3}
+  Dead: {fileID: -203655887218126122, guid: cba6910e52718d54292583e53a7f4b7b, type: 3}
+  Attack: {fileID: -203655887218126122, guid: 0630453d3f3204842b4c9274ee55986b, type: 3}
   SwingEffect: {fileID: 0}
-  HitEffect: {fileID: 0}
+  HitEffect: {fileID: 4021103657954561961, guid: 5c755f9bc5253ea418e919994537dcc7, type: 3}
+  RunEffect: {fileID: 5061952813193665243, guid: f4a93ffad176db74bbdd3f45ac2dd930, type: 3}
+  ExperienceEffect: {fileID: 0}
+  RunEffectOffset: {x: 0, y: 0.04, z: -0.12}
+  RunEffectScale: {x: 2, y: 2, z: 2}
   EffectOffset: {x: 0, y: 1, z: 0}
+  SwingEffectOffset: {x: 0, y: 0, z: 0}
+  SwingEffectRotation: {x: 0, y: 0, z: 0}
+  HitEffectOffset: {x: 0, y: 0, z: 0}
+  HitEffectRotation: {x: 0, y: 0, z: 0}
+  SwingEffectScale: {x: 1, y: 1, z: 1}
+  HitEffectScale: {x: 0.6, y: 0.6, z: 0.6}
   SwingCue: 0.2
-  AttackImpactNormalized: 0.45
+  AttackImpactNormalized: 0.5
+  Gather: {fileID: -203655887218126122, guid: f48aa679358126a4983f27b6f6be21a9, type: 3}
+  Craft: {fileID: -203655887218126122, guid: f48aa679358126a4983f27b6f6be21a9, type: 3}
+  Success: {fileID: -203655887218126122, guid: 59cd60051d4e1d8469f2638d813f144b, type: 3}
+  Knockback: {fileID: -203655887218126122, guid: 7039bbca555d01b4cbd526a06426e6ac, type: 3}
+  Weapons:
+  - Model: {fileID: 7824759919291360772, guid: bf4c5a6e850496241b39f5707d85a128, type: 3}
+    Animation: {fileID: 11400000, guid: f4393e8a5e2cd9241b6901a13d5b1123, type: 2}
+  - Model: {fileID: -7418766685362785015, guid: 2735011490dd2bd42b9136f608a7bcc5, type: 3}
+    Animation: {fileID: 11400000, guid: 915446aa045de8c4db253d10d40d4e22, type: 2}
+  DefaultWeapon: 1

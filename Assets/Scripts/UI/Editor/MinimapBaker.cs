@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using EverWind.EntityEditing;
 using UnityEditor;
 using UnityEngine;
 
@@ -202,23 +203,6 @@ public static class MinimapBaker
         return maps.ToArray();
     }
 
-    public static void Configure(MinimapView view, MinimapView.MapImage[] maps)
-    {
-        view.Maps = maps;
-        view.Image = view.transform.Find("Map").GetComponent<UnityEngine.UI.RawImage>();
-        view.Player = (RectTransform)view.transform.Find("Player");
-        var frame = (RectTransform)view.transform.Find("Frame");
-        // Artwork has its frame at 5..95% of the image. Fill the opening behind it.
-        view.Image.rectTransform.sizeDelta = Vector2.Scale(frame.rect.size, new Vector2(Mathf.Abs(frame.localScale.x), Mathf.Abs(frame.localScale.y))) * .9f;
-        view.Image.rectTransform.anchoredPosition = frame.anchoredPosition;
-        view.Image.texture = maps[0].Texture; view.Image.color = Color.white; view.Image.raycastTarget = false;
-        view.Image.uvRect = new Rect(0, 0, 1, 1);
-        view.Player.SetAsLastSibling();
-        if (view.MapCamera != null) view.MapCamera.enabled = false;
-        EditorUtility.SetDirty(view);
-    }
-
-    [MenuItem("Tools/EverWind/Rebuild Minimap Art")]
     public static void Rebuild()
     {
         if (EditorApplication.isPlaying) throw new InvalidOperationException("Exit Play Mode before baking minimaps.");
@@ -226,17 +210,14 @@ public static class MinimapBaker
         var root = PrefabUtility.LoadPrefabContents(UiPath);
         try
         {
-            Configure(root.GetComponentInChildren<MinimapView>(true), maps);
-            PrefabUtility.SaveAsPrefabAsset(root, UiPath);
+            var view = root.GetComponentInChildren<MinimapView>(true);
+            view.Maps = maps;
+            view.Image.texture = maps[0].Texture;
+            if (PrefabUtility.SaveAsPrefabAsset(root, UiPath) == null)
+                throw new IOException("미니맵 프리팹을 저장하지 못했습니다.");
         }
         finally { PrefabUtility.UnloadPrefabContents(root); }
-        foreach (var view in UnityEngine.Object.FindObjectsByType<MinimapView>(FindObjectsInactive.Include, FindObjectsSortMode.None))
-        {
-            Configure(view, maps);
-            PrefabUtility.RecordPrefabInstancePropertyModifications(view);
-            PrefabUtility.RecordPrefabInstancePropertyModifications(view.Image.rectTransform);
-            UnityEditor.SceneManagement.EditorSceneManager.MarkSceneDirty(view.gameObject.scene);
-        }
         AssetDatabase.SaveAssets();
+        EntityEditorGenerate.BuildContent();
     }
 }

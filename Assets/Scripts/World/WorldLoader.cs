@@ -9,6 +9,7 @@ using EverWind.Gameplay;
 using UnityEngine;
 
 using UnityEngine.SceneManagement;
+using DG.Tweening;
 
 public class WorldLoader : SingletonBase<WorldLoader>
 {
@@ -26,6 +27,8 @@ public class WorldLoader : SingletonBase<WorldLoader>
     public ServerTransmitterManager Registry;
 
     public Canvas LoadingCanvas;
+    public CanvasGroup LoadingFade, LoadingPopup;
+    public UnityEngine.UI.Image LoadingBackground;
     private Action releaseSceneConnections;
 
     public TMPro.TMP_Text LoadingLabel;
@@ -56,10 +59,27 @@ public class WorldLoader : SingletonBase<WorldLoader>
 
     public void SetLoading(bool loading)
     {
-        if (LoadingCanvas != null)
+        if (LoadingFade != null)
         {
-            LoadingCanvas.gameObject.SetActive(loading);
+            LoadingFade.DOKill();
+            if (LoadingPopup != null) LoadingPopup.DOKill();
+            LoadingFade.blocksRaycasts = loading;
+            if (loading)
+            {
+                LoadingCanvas.gameObject.SetActive(true);
+                LoadingFade.DOFade(1, .35f).SetUpdate(true);
+                if (LoadingPopup != null) LoadingPopup.DOFade(1, .3f).SetDelay(.15f).SetUpdate(true);
+            }
+            else
+            {
+                if (LoadingPopup != null) LoadingPopup.DOFade(0, .2f).SetUpdate(true);
+                LoadingFade.DOFade(0, .35f).SetUpdate(true).OnComplete(() =>
+                {
+                    if (LoadingCanvas != null) LoadingCanvas.gameObject.SetActive(false);
+                });
+            }
         }
+        else if (LoadingCanvas != null) LoadingCanvas.gameObject.SetActive(loading);
 
         if (LoadingLabel != null)
         {
@@ -384,6 +404,25 @@ public class WorldLoader : SingletonBase<WorldLoader>
         return nearest < float.PositiveInfinity;
     }
 
+    private GameObject CreateRoot(EntityKind kind, int entity)
+    {
+        UnityEngine.AddressableAssets.AssetReferenceGameObject reference;
+        switch (kind)
+        {
+        case EntityKind.Player: reference = entity == Transport.LocalEntityId ? Container.LocalPlayerRoot : Container.OtherPlayerRoot; break;
+        case EntityKind.Monster: reference = Container.MonsterRoot; break;
+        case EntityKind.Resource: reference = Container.ResourceRoot; break;
+        case EntityKind.Wall: reference = Container.WallRoot; break;
+        case EntityKind.Zone: reference = Container.ZoneRoot; break;
+        case EntityKind.Boundary: reference = Container.BoundaryRoot; break;
+        default: reference = Container.PlacementRoot; break;
+        }
+        var prefab = Container.GetAsset<GameObject>(reference);
+        if (prefab == null || prefab.activeSelf) throw new InvalidOperationException("비활성 실행 루트 프리팹이 필요합니다: " + kind);
+        var root = Instantiate(prefab, SpawnParent);
+        root.name = kind + "_" + entity;
+        return root;
+    }
     private ServerTransmitter AttachTransmitter(GameObject root, EntityKind kind, int entity)
     {
         if (kind == EntityKind.Player)
@@ -457,13 +496,14 @@ public class WorldLoader : SingletonBase<WorldLoader>
                 return;
             }
 
-            var boundary = new GameObject($"Boundary_{m.Entity}");
+            var boundary = CreateRoot(kind, m.Entity);
 
             boundary.transform.SetParent(SpawnParent, false);
 
             DrawRing(boundary, m.Radius, new Color(1, .5f, .1f));
 
             boundary.AddComponent<ServerTransmitter>().Bind(Registry, m);
+            boundary.SetActive(true);
 
             return;
         }
@@ -473,7 +513,7 @@ public class WorldLoader : SingletonBase<WorldLoader>
             return;
         }
 
-        var root = new GameObject($"{kind}_{m.Entity}");
+        var root = CreateRoot(kind, m.Entity);
 
         root.transform.SetParent(SpawnParent, false);
 
@@ -482,12 +522,13 @@ public class WorldLoader : SingletonBase<WorldLoader>
         var actor = AttachTransmitter(root, kind, m.Entity);
 
         GameObject visual = null;
+        GameObject child = kind == EntityKind.Player ? root.transform.Find("Visual").gameObject : null;
 
         ActionVisualProfile profile = null;
 
         if (kind == EntityKind.Player)
         {
-            visual = Container.GetAsset<GameObject>(Container.PlayerVisual);
+            // The role-specific prefab already contains the shared player visual.
             profile = Container.GetAsset<ActionVisualProfile>(Container.PlayerProfile);
         }
         else if (kind == EntityKind.Monster)
@@ -514,7 +555,10 @@ public class WorldLoader : SingletonBase<WorldLoader>
             visual = Catalog != null ? Catalog.Visual(m.Definition, true) : null;
         if (visual != null)
         {
-            var child = Instantiate(visual, root.transform);
+            child = Instantiate(visual, root.transform);
+        }
+        if (child != null)
+        {
 
             foreach (var animator in child.GetComponentsInChildren<Animator>(true))
             {
@@ -549,9 +593,8 @@ public class WorldLoader : SingletonBase<WorldLoader>
 
         if (kind == EntityKind.Wall)
         {
-            root.layer = 9;
 
-            var box = root.AddComponent<BoxCollider>();
+            var box = root.GetComponent<BoxCollider>();
 
             box.size = new Vector3(m.Velocity.x * 2, m.Velocity.y * 2, m.Velocity.z * 2);
 
@@ -564,11 +607,10 @@ public class WorldLoader : SingletonBase<WorldLoader>
         }
         else if (kind == EntityKind.Zone)
         {
-            var sphere = root.AddComponent<SphereCollider>();
+            var sphere = root.GetComponent<SphereCollider>();
 
             sphere.radius = m.Radius;
 
-            sphere.isTrigger = true;
 
             if (DebugGeometry)
             {
@@ -579,28 +621,21 @@ public class WorldLoader : SingletonBase<WorldLoader>
         {
             if (kind == EntityKind.Resource)
             {
-                var box = root.AddComponent<BoxCollider>();
+                var box = root.GetComponent<BoxCollider>();
 
-                box.size = new Vector3(m.Radius * 2, 2, m.Radius * 2);
+                box.size = new Vector3(m.Radius * 2, box.size.y, m.Radius * 2);
 
-                box.center = Vector3.up;
             }
             else
             {
-                var capsule = root.AddComponent<CapsuleCollider>();
+                var capsule = root.GetComponent<CapsuleCollider>();
 
                 capsule.radius = m.Radius;
 
-                capsule.height = 2;
-
-                capsule.center = Vector3.up;
-
-                capsule.isTrigger = true;
             }
 
-            root.layer = kind == EntityKind.Resource ? 9 : 10;
 
-            if (visual == null)
+            if (visual == null && child == null)
                 CreateShape(root, PrimitiveType.Capsule, Vector3.up, new Vector3(m.Radius * 2, 1, m.Radius * 2), kind == EntityKind.Player ? Color.blue : Color.red);
         }
 
@@ -613,16 +648,12 @@ public class WorldLoader : SingletonBase<WorldLoader>
                 {
                     if (gameplay != null) gameplay.ShowDamage(position, message);
                 };
-                Action<int, Vector3> playSwing = gameplay == null ? null : (skill, position) =>
-                {
-                    if (gameplay != null) gameplay.PlaySwing(skill, position);
-                };
-                alive.ConfigureVisual(profile, root.GetComponentInChildren<Animator>(), reportDamage, playSwing);
+                alive.ConfigureVisual(profile, root.GetComponentInChildren<Animator>(true), reportDamage);
             }
 
             if (kind == EntityKind.Player && m.Entity == Transport.LocalEntityId)
             {
-                var motor = root.AddComponent<MovementMotor>();
+                var motor = root.GetComponent<MovementMotor>();
 
                 motor.Actor = (PlayerServerTransmitter)actor;
 
@@ -630,20 +661,18 @@ public class WorldLoader : SingletonBase<WorldLoader>
 
                 motor.MoveSpeed = m.Duration > 0 ? m.Duration : 5;
 
-                motor.BlockingMask = 1 << 9;
 
-                var control = root.AddComponent<PlayerActionController>();
+                var control = root.GetComponent<PlayerActionController>();
 
                 control.Actor = (PlayerServerTransmitter)actor;
 
-                control.Motor = motor;
-                control.AllowFallbackCraftInput = Registry.GetComponent<GameplayIntegration>() == null;
-                control.RouteSkillInputToUI = Registry.GetComponent<InGameUIBridge>() != null;
+                control.RouteSkillInputToUI = Registry.GetComponent<GameplayIntegration>() != null;
                 ((PlayerServerTransmitter)actor).Controller = control;
             }
         }
 
         actor.Bind(Registry, m);
+        root.SetActive(true);
 
         if (kind == EntityKind.Placement)
         {
@@ -674,7 +703,8 @@ public class WorldLoader : SingletonBase<WorldLoader>
 
     private void DrawRing(GameObject root, float radius, Color color)
     {
-        var line = root.AddComponent<LineRenderer>();
+        var line = root.GetComponent<LineRenderer>();
+        line.enabled = true;
 
         line.useWorldSpace = false;
 
@@ -683,10 +713,6 @@ public class WorldLoader : SingletonBase<WorldLoader>
         line.positionCount = 96;
 
         line.widthMultiplier = .08f;
-
-        line.sharedMaterial = new Material(Shader.Find("Sprites/Default"));
-
-        TrackMaterial(root, line.sharedMaterial);
 
         line.startColor = line.endColor = color;
 

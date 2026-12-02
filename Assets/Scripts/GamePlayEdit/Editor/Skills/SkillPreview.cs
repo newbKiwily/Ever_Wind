@@ -1,5 +1,6 @@
 using System;
 using EverWind.Gameplay;
+using EverWind.EntityEditing;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
@@ -17,8 +18,8 @@ namespace EverWind.SkillEditing
         readonly Scene physicsScene;
         readonly GameObject root, model, target, physicsTarget;
         readonly SkillRangeDetector detector;
-        GameObject cast, effect, ro;
-        GameObject castSource, effectSource, roSource;
+        GameObject cast, effect;
+        GameObject castSource, effectSource;
         readonly Animator animator;
         readonly Vector3 modelPosition;
         readonly Quaternion modelRotation;
@@ -28,11 +29,12 @@ namespace EverWind.SkillEditing
         AnimationClipPlayable motion;
         AnimationClip clip;
         bool disposed;
+        bool roActive;
         Vector2 viewSize;
         public Vector3 TargetPosition = new Vector3(0, .75f, 2);
         public bool Detected { get; private set; }
 
-        public SkillPreview()
+        public SkillPreview(SceneAsset registration = null)
         {
             preview = new PreviewRenderUtility();
             try
@@ -41,13 +43,19 @@ namespace EverWind.SkillEditing
             preview.lights[0].intensity = 1.2f; preview.lights[0].transform.rotation = Quaternion.Euler(40, 40, 0);
             preview.lights[1].intensity = .8f;
             root = new GameObject("Skill preview"); preview.AddSingleGO(root);
-            var prefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Scripts/GamePlayEdit/Characters/Player/PlayerVisual.prefab");
+            var prefab = EntityEditorGenerate.LoadPlayerVisual(out var profile, registration);
+            if (prefab == null || profile == null) throw new InvalidOperationException("등록 씬의 로컬 플레이어 Visual과 Profile을 확인하세요.");
             if (prefab != null)
             {
-                // 게임플레이 스크립트가 없는 기존 Visual만 사용한다.
+                // Use only the saved local visual; gameplay components stay outside the preview.
                 model = Object.Instantiate(prefab, root.transform);
+                model.transform.localPosition = profile.VisualOffset;
+                model.transform.localRotation = Quaternion.Euler(profile.VisualEuler);
+                model.transform.localScale *= profile.VisualScale;
                 foreach (var c in model.GetComponentsInChildren<Collider>(true)) c.enabled = false;
-                animator = model.GetComponentInChildren<Animator>();
+                animator = model.GetComponentInChildren<Animator>(true);
+                foreach (var weapon in model.GetComponentsInChildren<WeaponLocate>(true))
+                    if (weapon.gameObject.activeSelf) weapon.Apply(true);
                 if (animator != null) { animator.runtimeAnimatorController = null; animator.applyRootMotion = false; animator.fireEvents = false; animator.cullingMode = AnimatorCullingMode.AlwaysAnimate; }
                 modelPosition = model.transform.localPosition; modelRotation = model.transform.localRotation;
             }
@@ -69,6 +77,10 @@ namespace EverWind.SkillEditing
         public void Evaluate(SkillDefinition skill, float time)
         {
             if (skill == null) return;
+            Vector3 facing = TargetPosition - root.transform.position;
+            facing.y = 0;
+            root.transform.rotation = skill.NeedsTarget && facing.sqrMagnitude > .001f
+                ? Quaternion.LookRotation(facing) : Quaternion.identity;
             target.transform.position = TargetPosition; physicsTarget.transform.position = TargetPosition;
             if (model != null && animator != null && skill.Animation != null)
             {
@@ -86,39 +98,49 @@ namespace EverWind.SkillEditing
             }
             else if (graph.IsValid()) { graph.Destroy(); clip = null; }
             var r = skill as RangedSkill;
-            Vector3 center = r != null ? r.Center(root.transform, target.transform) : Vector3.zero;
-            UpdateEffect(ref cast, ref castSource, skill.CastEffect, Vector3.up + root.transform.TransformDirection(skill.CastEffectOffset), time - skill.CastEffectTime, true, rotation: skill.CastEffectRotation);
-            if (cast != null && time >= skill.AttackDuration) cast.SetActive(false);
-            UpdateEffect(ref effect, ref effectSource, skill.SwingEffect, (r != null ? center : Vector3.up) + root.transform.TransformDirection(skill.SwingEffectOffset), time - skill.EffectDelay, rotation: skill.SwingEffectRotation);
-            UpdateEffect(ref ro, ref roSource, r != null ? r.ROModel : null, center + (r != null && r.ROModel != null ? root.transform.TransformDirection(r.ROModelOffset) : Vector3.zero), time - (r != null ? r.SpawnTime : 0), rotation: r != null && r.ROModel != null ? r.ROModelRotation : Vector3.zero, empty: r != null);
-            detector.transform.SetPositionAndRotation(center, Quaternion.identity);
-            detector.Shapes = r != null ? r.DetectionShapes ?? Array.Empty<SkillRangeDetector.Shape>() : Array.Empty<SkillRangeDetector.Shape>();
+            Vector3 center = skill.Center(root.transform, target.transform);
+            var buff = skill as BuffSkill;
+            target.SetActive(buff == null);
+            float castTime = time - (buff != null ? buff.BuffTime : skill.CastEffectTime);
+            bool castEnded = buff != null ? castTime >= buff.BuffDuration : time >= skill.AttackDuration;
+            UpdateEffect(ref cast, ref castSource, skill.CastEffect, Vector3.up + root.transform.TransformDirection(skill.CastEffectOffset), castEnded ? -1 : castTime, true, rotation: skill.CastEffectRotation, scale: skill.CastEffectScale, loop: buff != null);
+            var effectCenter = skill.SwingOrigin == SkillEffectOrigin.Target ? target.transform.position : root.transform.position;
+            UpdateEffect(ref effect, ref effectSource, buff == null ? skill.SwingEffect : null, effectCenter + root.transform.TransformDirection(skill.SwingEffectOffset), time - skill.EffectDelay, rotation: skill.SwingEffectRotation, scale: skill.SwingEffectScale);
+            float roElapsed = time - (r != null ? r.SpawnTime : 0);
+            roActive = skill.UsesRO && roElapsed >= 0 && time < skill.AttackDuration;
+            detector.transform.SetPositionAndRotation(center, root.transform.rotation);
+            var shapes = r != null ? r.DetectionShapes : skill.RangeDetector != null ? skill.RangeDetector.Shapes : null;
+            detector.Shapes = shapes ?? Array.Empty<SkillRangeDetector.Shape>();
+            detector.TargetLayers = skill.RangeDetector != null ? skill.RangeDetector.TargetLayers : ~0;
             Physics.SyncTransforms();
             Detected = false;
-            if (r != null && time >= r.SpawnTime)
+            if (roActive)
                 foreach (var collider in detector.DetectColliders(physicsScene.GetPhysicsScene())) if (collider.gameObject == physicsTarget) Detected = true;
         }
 
-        void UpdateEffect(ref GameObject instance, ref GameObject source, GameObject prefab, Vector3 position, float elapsed, bool followCaster = false, Vector3 rotation = default, bool empty = false)
+        void UpdateEffect(ref GameObject instance, ref GameObject source, GameObject prefab, Vector3 position, float elapsed, bool followCaster = false, Vector3 rotation = default, Vector3? scale = null, bool loop = false)
         {
-            if (source != prefab || (instance == null && empty) || (instance != null && prefab == null && !empty))
+            if (source != prefab)
             {
                 if (instance != null) Object.DestroyImmediate(instance);
-                source = prefab; instance = prefab != null ? Object.Instantiate(prefab, root.transform) : empty ? new GameObject("RO") : null;
+                source = prefab; instance = prefab != null ? Object.Instantiate(prefab, root.transform) : null;
                 if (instance != null)
                 {
                     instance.transform.SetParent(root.transform, false);
                     foreach (var c in instance.GetComponentsInChildren<Collider>(true)) c.enabled = false;
                     foreach (var ps in instance.GetComponentsInChildren<ParticleSystem>(true))
                     {
+                        ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
                         ps.useAutoRandomSeed = false; ps.randomSeed = 1;
                         var main = ps.main; main.stopAction = ParticleSystemStopAction.None; main.cullingMode = ParticleSystemCullingMode.AlwaysSimulate;
                         if (followCaster) main.simulationSpace = ParticleSystemSimulationSpace.Local;
+                        if (loop) main.loop = true;
                     }
                 }
             }
             if (instance == null) return;
             instance.transform.SetPositionAndRotation(position, root.transform.rotation * Quaternion.Euler(rotation)); instance.SetActive(elapsed >= 0);
+            instance.transform.localScale = Vector3.Scale(prefab != null ? prefab.transform.localScale : Vector3.one, scale ?? Vector3.one);
             if (elapsed < 0) return;
             foreach (var ps in instance.GetComponentsInChildren<ParticleSystem>(true)) ps.Simulate(elapsed, false, true, false);
         }
@@ -144,18 +166,19 @@ namespace EverWind.SkillEditing
             GUI.BeginGroup(rect);
             try
             {
-            if (skill is RangedSkill ranged && ranged.DetectionShapes != null)
-            {
-                    for (int i = 0; i < ranged.DetectionShapes.Length; ++i)
-                    {
-                        var shape = ranged.DetectionShapes[i];
-                        WireSphere(shape.Origin, shape.Radius, Color.cyan);
-                    }
-                WireSphere(Vector3.zero, ranged.ServerRadius, new Color(1, .65f, .2f));
-            }
+                if (roActive)
+                {
+                    foreach (var shape in detector.Shapes)
+                        if (shape.Radius > 0) WireSphere(shape.Origin, shape.Radius, Color.cyan);
+                    if (skill is RangedSkill ranged)
+                        WireSphere(Vector3.zero, ranged.ServerRadius, new Color(1, .65f, .2f));
+                }
             }
             finally { GUI.EndGroup(); }
-            GUI.Label(new Rect(rect.x + 8, rect.y + 6, rect.width - 16, 22), "RO 탐지: " + (Detected ? "대상 포함" : "대상 없음") + "  |  우클릭 회전 / 휠 확대", EditorStyles.whiteLabel);
+            string controls = "우클릭 회전 / 휠 확대";
+            if (skill.UsesRO)
+                controls = (roActive ? Detected ? "RO · 대상 포함" : "RO · 대상 없음" : "RO · 비활성") + "  |  " + controls;
+            GUI.Label(new Rect(rect.x + 8, rect.y + 6, rect.width - 16, 22), controls, EditorStyles.whiteLabel);
             var e = Event.current;
             if (rect.Contains(e.mousePosition))
             {

@@ -18,11 +18,11 @@ public sealed class MinimapView : MonoBehaviour
     void OnEnable()
     {
         if (MapCamera != null) MapCamera.enabled = false;
-        PlayEvents.UIStateChanged += Apply;
-        PlayEvents.EvUIStateRequested();
+
+
     }
-    void OnDisable() { PlayEvents.UIStateChanged -= Apply; }
-    void Apply(InGameUIState state)
+
+    public void Apply(InGameUIState state)
     {
         if (MapCamera != null) MapCamera.enabled = false;
         if (Image == null || Player == null) return;

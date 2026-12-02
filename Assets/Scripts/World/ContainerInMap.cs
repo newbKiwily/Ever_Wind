@@ -28,6 +28,7 @@ public sealed class ContainerInMap : MonoBehaviour
     public NetworkClient Transport;
     public AssetReferenceT<GameplayCatalog> CommonCatalog;
     public AssetReferenceGameObject PlayerVisual, TargetIndicatorVisual;
+    public AssetReferenceGameObject LocalPlayerRoot, OtherPlayerRoot, MonsterRoot, ResourceRoot, WallRoot, ZoneRoot, PlacementRoot, BoundaryRoot;
     public AssetReferenceT<ActionVisualProfile> PlayerProfile;
     public AssetReferenceGameObject[] MonsterVisuals;
     public AssetReferenceT<ActionVisualProfile>[] MonsterProfiles;
@@ -156,8 +157,14 @@ public sealed class ContainerInMap : MonoBehaviour
             yield break;
         }
 
+        foreach (var root in new[] { LocalPlayerRoot, OtherPlayerRoot, MonsterRoot, ResourceRoot, WallRoot, ZoneRoot, PlacementRoot, BoundaryRoot })
+        {
+            if (root == null || !root.RuntimeKeyIsValid()) { LoadError = "실행 루트 프리팹 참조가 없습니다."; yield break; }
+            yield return Load(root, true, version);
+        }
         yield return Load(PlayerVisual, true, version);
         yield return Load(PlayerProfile, true, version);
+        yield return Load(TargetIndicatorVisual, true, version);
 
         foreach (ItemVisualEntry entry in Catalog.Visuals)
         {

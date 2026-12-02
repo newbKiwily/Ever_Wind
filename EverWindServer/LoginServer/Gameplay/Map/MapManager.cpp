@@ -9,6 +9,8 @@
 #include <cmath>
 #include <filesystem>
 #include <fstream>
+#include <iterator>
+#include <iterator>
 #include <stdexcept>
 namespace EverWind::Gameplay
 {
@@ -76,7 +78,7 @@ void MapManager::InitializeMaps(const std::string &directory)
 
         const int id = map.id;
 
-        if (id < 0 || map.version < 1 || !std::isfinite(map.radius) || map.radius <= 0 || !std::isfinite(map.defaultMonsterRespawnSeconds) || map.defaultMonsterRespawnSeconds < 0 || !std::isfinite(map.monsterRadius) || map.monsterRadius < 0)
+        if (id < 0 || map.version < 1 || !std::isfinite(map.radius) || map.radius <= 0 || !std::isfinite(map.monsterRadius) || map.monsterRadius < 0)
         {
             throw std::runtime_error("Invalid map settings");
         }
@@ -245,7 +247,7 @@ void MapManager::ParseMapRow(const std::string &line)
 
             monster->attackCooldown = def.attackCooldown;
 
-            monster->respawnSeconds = map.defaultMonsterRespawnSeconds;
+            monster->respawnSeconds = def.respawnSeconds;
 
             if (!s.eof())
             {
@@ -254,12 +256,13 @@ void MapManager::ParseMapRow(const std::string &line)
 
             if (!s.eof())
             {
-                s >> monster->respawnSeconds;
-            }
+                // 예전 맵의 개별 리스폰 값은 읽기만 한다.
+                float legacyRespawnSeconds = 0;
 
-            if (!std::isfinite(monster->respawnSeconds) || monster->respawnSeconds < 0)
-            {
-                throw std::runtime_error("Invalid respawn override");
+                if (!(s >> legacyRespawnSeconds))
+                {
+                    throw std::runtime_error("Malformed legacy monster spawn");
+                }
             }
 
             map.AddActor(monster);
@@ -305,30 +308,41 @@ void MapManager::ParseMapRow(const std::string &line)
 
         s >> mapId >> m.id >> m.visual >> m.p.x >> m.p.z >> m.radius >> m.speed >>
             m.hp;
-        m.respawnSeconds = GetMap(mapId).defaultMonsterRespawnSeconds;
 
         if (s.fail())
         {
             throw std::runtime_error("Malformed monster row");
         }
 
-        std::string overrideValue;
+        const auto definition = std::find_if(data.monsters.begin(), data.monsters.end(), [&m](const auto &entry) {
+            return entry.second.visual == m.visual;
+        });
 
-        if (s >> overrideValue)
+        if (definition == data.monsters.end() || std::any_of(std::next(definition), data.monsters.end(), [&m](const auto &entry) {
+                return entry.second.visual == m.visual;
+            }))
         {
-            std::istringstream value(overrideValue);
+            throw std::runtime_error("Legacy monster row requires a unique content definition for its visual ID");
+        }
 
-            if (!(value >> m.respawnSeconds) || !value.eof())
+        m.respawnSeconds = definition->second.respawnSeconds;
+
+        if (!s.eof())
+        {
+            s >> std::ws;
+        }
+
+        if (!s.eof())
+        {
+            float legacyRespawnSeconds = 0;
+
+            if (!(s >> legacyRespawnSeconds))
             {
-                throw std::runtime_error("Invalid monster respawn value");
+                throw std::runtime_error("Malformed legacy monster row");
             }
         }
-        else
-        {
-            s.clear();
-        }
 
-        if (m.respawnSeconds < 0 || m.radius <= 0 || m.hp <= 0 || m.speed < 0)
+        if (m.radius <= 0 || m.hp <= 0 || m.speed < 0)
         {
             throw std::runtime_error("Invalid monster settings");
         }
@@ -383,9 +397,13 @@ bool MapManager::ParseMapFeature(const std::string &type, std::istringstream &s)
     }
     else if (type == "respawn")
     {
-        s >> mapId;
+        float legacyRespawnSeconds = 0;
 
-        s >> GetMap(mapId).defaultMonsterRespawnSeconds;
+        s >> mapId >> legacyRespawnSeconds;
+
+        GetMap(mapId);
+
+        GetMap(mapId);
     }
     else if (type == "monsterarea")
     {

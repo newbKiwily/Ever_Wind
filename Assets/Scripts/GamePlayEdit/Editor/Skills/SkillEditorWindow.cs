@@ -14,7 +14,6 @@ namespace EverWind.SkillEditing
         [SerializeField] SkillEditorData data = new SkillEditorData();
         [SerializeField] SkillDefinition selected;
         [SerializeField] int type;
-        [SerializeField] bool autoBuild = true;
         [SerializeField] Vector3 previewTarget = new Vector3(0, .75f, 2);
         SkillPreview preview;
         Vector2 scroll;
@@ -25,6 +24,8 @@ namespace EverWind.SkillEditing
         string previewError;
         MessageType feedbackType;
         Action pending;
+
+        float PreviewDuration => data.Draft is BuffSkill buff ? Mathf.Max(buff.AttackDuration, buff.BuffTime + buff.BuffDuration) : data.Draft.AttackDuration;
 
         [MenuItem("Tools/EverWind/Skill Editor")]
         public static void Open() => GetWindow<SkillEditorWindow>("EverWind 스킬");
@@ -40,6 +41,7 @@ namespace EverWind.SkillEditing
         void OnDisable() { EditorApplication.update -= UpdatePreview; EditorApplication.playModeStateChanged -= PlayModeChanged; pending = null; busy = false; ReleasePreview(); }
         void OnDestroy() { Discard(); }
         void PlayModeChanged(PlayModeStateChange _) { playing = false; ReleasePreview(); }
+        void OnProjectChange() { ReleasePreview(); Repaint(); }
         void ReleasePreview() { preview?.Dispose(); preview = null; previewError = null; }
         void Discard() { if (data?.Draft != null && !EditorUtility.IsPersistent(data.Draft)) DestroyImmediate(data.Draft); }
         void UpdatePreview()
@@ -55,7 +57,7 @@ namespace EverWind.SkillEditing
             if (playing && data.Draft != null)
             {
                 time += (float)Math.Min(now - updated, .1) * speed;
-                if (time >= data.Draft.AttackDuration) { time = data.Draft.AttackDuration; playing = false; }
+                if (time >= PreviewDuration) { time = PreviewDuration; playing = false; }
             }
             updated = now;
             if (data.Draft != null && !EditorApplication.isPlayingOrWillChangePlaymode && !EditorApplication.isCompiling) Repaint();
@@ -69,8 +71,7 @@ namespace EverWind.SkillEditing
         {
             var next = SkillEditorGenerate.New(data.Catalog, type == 0 ? typeof(SingleTargetSkill) : type == 1 ? typeof(RangedSkill) : typeof(BuffSkill));
             ReleasePreview(); Discard(); data = next;
-            data.AssetName = "Skill" + data.Draft.Id;
-            if (data.Draft is RangedSkill ranged) { ranged.RequiresTarget = true; ranged.DetectionShapes = Array.Empty<SkillRangeDetector.Shape>(); }
+            data.AssetName = data.Draft.Id == 5 ? SkillDefinition.AnimationState(5) : "Skill" + data.Draft.Id;
             time = 0; playing = false; feedback = null;
         }
         void Load()
@@ -89,7 +90,7 @@ namespace EverWind.SkillEditing
                 data.Catalog = (GameplayCatalog)EditorGUILayout.ObjectField("GameplayCatalog", data.Catalog, typeof(GameplayCatalog), false);
                 using (new EditorGUILayout.HorizontalScope())
                 {
-                    type = EditorGUILayout.Popup("새 스킬 종류", type, new[] { "Single — 락온 공격", "Ranged — RO 생성", "Buff — 준비만" });
+                    type = EditorGUILayout.Popup("새 스킬 종류", type, new[] { "Single — 락온 공격", "Ranged — RO 생성", "Buff — 스탯 버프" });
                     if (GUILayout.Button("+ 스킬 추가", GUILayout.Width(110))) Run(New);
                 }
                 using (new EditorGUILayout.HorizontalScope())
@@ -114,6 +115,7 @@ namespace EverWind.SkillEditing
         {
             var s = data.Draft;
             EditorGUILayout.LabelField(s.GetType().Name, EditorStyles.boldLabel);
+            s.Icon = (Sprite)EditorGUILayout.ObjectField("스킬 아이콘", s.Icon, typeof(Sprite), false);
             using (new EditorGUI.DisabledScope(data.Source != null))
             { data.AssetName = EditorGUILayout.TextField("SO 이름", data.AssetName); s.Id = EditorGUILayout.IntField("서버 ID", s.Id); }
             if (data.Source != null) EditorGUILayout.HelpBox("등록된 스킬은 이름·ID만 고정됩니다. 아래 수치는 수정 후 Generate로 반영하세요.", MessageType.None);
@@ -123,16 +125,56 @@ namespace EverWind.SkillEditing
                 s.Animation = clip;
                 if (clip != null) ResizeDuration(clip.length);
             }
-            float duration = EditorGUILayout.FloatField("공격 시간(초)", s.AttackDuration);
+            var buff = s as BuffSkill;
+            float duration = EditorGUILayout.FloatField(buff != null ? "시전 시간(초)" : "공격 시간(초)", s.AttackDuration);
             if (duration != s.AttackDuration && duration > 0 && EntityContentFile.Finite(duration)) ResizeDuration(duration);
             if (s.Animation != null) EditorGUILayout.LabelField("재생 속도", (s.Animation.length / Mathf.Max(.001f, s.AttackDuration)).ToString("0.###") + " 배속");
-            bool buff = s is BuffSkill;
-            using (new EditorGUI.DisabledScope(buff))
-            { s.Reach = EditorGUILayout.FloatField("사거리", s.Reach); s.Damage = EditorGUILayout.FloatField("타격당 기본 대미지", s.Damage); }
-            if (buff) { s.Reach = s.Damage = 0; EditorGUILayout.HelpBox("버프 작성 틀입니다. 실제 효과와 저장·등록은 아직 지원하지 않습니다.", MessageType.Info); }
-            s.Cooldown = EditorGUILayout.FloatField("기본 쿨타임", s.Cooldown);
-            s.AnimationSlot = EditorGUILayout.IntSlider("Animator 슬롯", s.AnimationSlot, 1, 5);
-            EditorGUILayout.LabelField(buff ? "효과 예정 시각(초)" : "공격 타이밍(초)", EditorStyles.boldLabel);
+            float cooldown = EditorGUILayout.FloatField("기본 쿨타임", s.Cooldown);
+            if (buff != null && cooldown != s.Cooldown)
+                for (int i = 0; i < data.Cooldowns.Length; ++i)
+                    if (data.Cooldowns[i] == s.Cooldown) data.Cooldowns[i] = cooldown;
+            s.Cooldown = cooldown;
+            if (buff != null)
+            {
+                buff.BuffTime = EditorGUILayout.FloatField("버프 발동 시각(초)", buff.BuffTime);
+                buff.BuffDuration = EditorGUILayout.FloatField("버프 지속 시간(초)", buff.BuffDuration);
+                buff.AttackBonus = EditorGUILayout.FloatField("공격력 증가량", buff.AttackBonus);
+                buff.DefenceBonus = EditorGUILayout.FloatField("방어력 증가량", buff.DefenceBonus);
+                buff.MoveSpeedBonus = EditorGUILayout.FloatField("이동 속도 증가량", buff.MoveSpeedBonus);
+                DrawCastEffect(buff, true);
+            }
+            else
+                DrawAttackFields(s);
+
+            EditorGUILayout.Space();
+            EditorGUILayout.LabelField("서버 랭크별 배율 / 쿨타임", EditorStyles.boldLabel);
+            for (int i = 0; i < 5; ++i)
+                using (new EditorGUILayout.HorizontalScope())
+                { EditorGUILayout.LabelField("랭크 " + (i + 1), GUILayout.Width(52)); data.Multipliers[i] = EditorGUILayout.FloatField(data.Multipliers[i]); data.Cooldowns[i] = EditorGUILayout.FloatField(data.Cooldowns[i]); }
+            if (buff != null)
+                EditorGUILayout.HelpBox("랭크 배율은 모든 증가량에 적용됩니다. 습득한 스킬의 실제 쿨타임은 현재 랭크의 값을 사용합니다.", MessageType.None);
+            EditorGUILayout.LabelField("SO 출력", data.Path, EditorStyles.wordWrappedMiniLabel);
+            if (GUILayout.Button("오류 검사")) Run(() => { SkillEditorGenerate.Validate(data); feedback = "입력과 연결 검사 통과."; feedbackType = MessageType.Info; });
+            if (GUILayout.Button("Generate — 저장 및 콘텐츠 빌드", GUILayout.Height(30))) Run(Generate);
+        }
+
+        void DrawCastEffect(SkillDefinition s, bool buff)
+        {
+            s.CastEffect = (GameObject)EditorGUILayout.ObjectField("시전 파티클", s.CastEffect, typeof(GameObject), false);
+            if (!buff) s.CastEffectTime = EditorGUILayout.FloatField("시전 파티클 시각", s.CastEffectTime);
+            s.CastEffectOffset = EditorGUILayout.Vector3Field("시전 파티클 오프셋 XYZ", s.CastEffectOffset);
+            s.CastEffectRotation = EditorGUILayout.Vector3Field("시전 파티클 회전 XYZ", s.CastEffectRotation);
+            s.CastEffectScale = EditorGUILayout.Vector3Field("시전 파티클 스케일 XYZ", s.CastEffectScale);
+            if (buff) EditorGUILayout.LabelField("재생 방식", "버프 지속 시간 동안 반복");
+        }
+
+        void DrawAttackFields(SkillDefinition s)
+        {
+            s.Reach = EditorGUILayout.FloatField("사거리", s.Reach);
+            s.Damage = EditorGUILayout.FloatField("타격당 기본 대미지", s.Damage);
+            s.AnimationSlot = EditorGUILayout.Popup("Animator 슬롯", Mathf.Clamp(s.AnimationSlot - 1, 0, 4),
+                Enumerable.Range(1, 5).Select(SkillDefinition.AnimationState).ToArray()) + 1;
+            EditorGUILayout.LabelField("공격 타이밍(초)", EditorStyles.boldLabel);
             var times = s.AttackTimes ?? Array.Empty<float>();
             for (int i = 0; i < times.Length; ++i)
             {
@@ -149,14 +191,13 @@ namespace EverWind.SkillEditing
                 if (GUILayout.Button("+ 현재 시각 추가")) Run(() => s.AttackTimes = times.Concat(new[] { time }).ToArray());
                 if (GUILayout.Button("시각 정렬")) Run(() => Array.Sort(s.AttackTimes));
             }
-            s.CastEffect = (GameObject)EditorGUILayout.ObjectField("시전 파티클", s.CastEffect, typeof(GameObject), false);
-            s.CastEffectTime = EditorGUILayout.FloatField("시전 파티클 시각", s.CastEffectTime);
-            s.CastEffectOffset = EditorGUILayout.Vector3Field("시전 파티클 오프셋 XYZ", s.CastEffectOffset);
-            s.CastEffectRotation = EditorGUILayout.Vector3Field("시전 파티클 회전 XYZ", s.CastEffectRotation);
+            DrawCastEffect(s, false);
             s.SwingEffect = (GameObject)EditorGUILayout.ObjectField("스킬 파티클", s.SwingEffect, typeof(GameObject), false);
+            s.SwingOrigin = (SkillEffectOrigin)EditorGUILayout.EnumPopup("스킬 파티클 기준", s.SwingOrigin);
             s.EffectDelay = EditorGUILayout.FloatField("스킬 파티클 시각", s.EffectDelay);
             s.SwingEffectOffset = EditorGUILayout.Vector3Field("스킬 파티클 오프셋 XYZ", s.SwingEffectOffset);
             s.SwingEffectRotation = EditorGUILayout.Vector3Field("스킬 파티클 회전 XYZ", s.SwingEffectRotation);
+            s.SwingEffectScale = EditorGUILayout.Vector3Field("스킬 파티클 스케일 XYZ", s.SwingEffectScale);
             if (s is RangedSkill ranged) DrawRanged(ranged);
             if (s.UsesRO && !(s is RangedSkill))
             {
@@ -165,30 +206,15 @@ namespace EverWind.SkillEditing
             }
             data.Knockback = EditorGUILayout.FloatField("넉백 거리", data.Knockback);
             data.DamageRatio = EditorGUILayout.FloatField("공격력 배율(-1: 고정 피해)", data.DamageRatio);
-            EditorGUILayout.Space(); EditorGUILayout.LabelField("서버 랭크별 배율 / 쿨타임", EditorStyles.boldLabel);
-            for (int i = 0; i < 5; ++i)
-                using (new EditorGUILayout.HorizontalScope())
-                { EditorGUILayout.LabelField("랭크 " + (i + 1), GUILayout.Width(52)); data.Multipliers[i] = EditorGUILayout.FloatField(data.Multipliers[i]); data.Cooldowns[i] = EditorGUILayout.FloatField(data.Cooldowns[i]); }
             EditorGUILayout.HelpBox("대미지는 타격당 기본값 × 랭크 배율에 서버 방어력을 적용합니다. 기존 스킬의 공격력 계산은 유지됩니다. 새 스킬의 습득/단축키 지정은 기존 진행 시스템을 따릅니다.", MessageType.None);
-            EditorGUILayout.LabelField("SO 출력", data.Path, EditorStyles.wordWrappedMiniLabel);
-            autoBuild = EditorGUILayout.Toggle("생성 후 콘텐츠 자동 빌드", autoBuild);
-            using (new EditorGUI.DisabledScope(buff))
-            {
-                if (GUILayout.Button("오류 검사")) Run(() => { SkillEditorGenerate.Validate(data); feedback = "입력과 연결 검사 통과. 에셋/서버 데이터는 수정하지 않았습니다."; feedbackType = MessageType.Info; });
-                if (GUILayout.Button("Generate — 저장 및 등록", GUILayout.Height(30))) Run(Generate);
-            }
         }
 
         void DrawRanged(RangedSkill r)
         {
             EditorGUILayout.Space(); EditorGUILayout.LabelField("RO 생성과 탐지", EditorStyles.boldLabel);
-            r.ROModel = (GameObject)EditorGUILayout.ObjectField("RO 시각 모델/파티클", r.ROModel, typeof(GameObject), false);
-            r.ROModelOffset = EditorGUILayout.Vector3Field("RO 시각 오프셋 XYZ", r.ROModelOffset);
-            r.ROModelRotation = EditorGUILayout.Vector3Field("RO 시각 회전 XYZ", r.ROModelRotation);
             r.SpawnPoint = EditorGUILayout.Popup("RO 생성 기준", r.SpawnPoint == ROSpawnPoint.Caster ? 1 : 0, new[] { "몬스터 기준", "플레이어 기준" }) == 0 ? ROSpawnPoint.Target : ROSpawnPoint.Caster;
             r.RequiresTarget = r.NeedsTarget;
-            EditorGUILayout.HelpBox("선택한 기준의 발동 위치에 생성합니다. None이면 빈 GameObject 하나에 통합 검사기를 넣습니다. 생성 후에는 기준의 이동을 따라가지 않습니다.", MessageType.None);
-            r.Offset = EditorGUILayout.Vector3Field("생성 위치 오프셋", r.Offset);
+            r.Offset = EditorGUILayout.Vector3Field("RO 검사 기준 오프셋", r.Offset);
             r.SpawnTime = EditorGUILayout.FloatField("RO 생성 시각", r.SpawnTime);
             r.ServerRadius = EditorGUILayout.FloatField("서버 검증 반경(주황색)", r.ServerRadius);
             DrawShapes(r);
@@ -197,7 +223,7 @@ namespace EverWind.SkillEditing
         }
         void DrawShapes(RangedSkill r)
         {
-            EditorGUILayout.LabelField("통합 검사 오브젝트의 구성", EditorStyles.boldLabel);
+            EditorGUILayout.LabelField("RO 검사 범위 · OverlapSphere", EditorStyles.boldLabel);
             if (GUILayout.Button("+ OverlapSphere 추가"))
                 Run(() => AddShape(new SkillRangeDetector.Shape { Radius = .5f }));
             var shapes = r.DetectionShapes ?? Array.Empty<SkillRangeDetector.Shape>();
@@ -239,31 +265,40 @@ namespace EverWind.SkillEditing
         void ResizeDuration(float duration)
         {
             var s = data.Draft; float factor = duration / Mathf.Max(.001f, s.AttackDuration);
-            if (s.AttackTimes != null) for (int i = 0; i < s.AttackTimes.Length; ++i) s.AttackTimes[i] *= factor;
+            if (s is BuffSkill buff) buff.BuffTime *= factor;
+            else if (s.AttackTimes != null) for (int i = 0; i < s.AttackTimes.Length; ++i) s.AttackTimes[i] *= factor;
             s.CastEffectTime *= factor; s.EffectDelay *= factor;
             if (s is RangedSkill r) r.SpawnTime *= factor;
             time *= factor; s.AttackDuration = duration;
         }
         void DrawPreview()
         {
+            var buff = data.Draft as BuffSkill;
+            float previewDuration = Mathf.Max(.001f, PreviewDuration);
             using (new EditorGUILayout.HorizontalScope())
             {
-                if (GUILayout.Button(playing ? "멈춤" : "재생")) { if (time >= data.Draft.AttackDuration) time = 0; playing = !playing; }
+                if (GUILayout.Button(playing ? "멈춤" : "재생")) { if (time >= previewDuration) time = 0; playing = !playing; }
                 if (GUILayout.Button("처음")) { time = 0; playing = false; }
                 speed = EditorGUILayout.Slider("미리보기 속도", speed, .05f, 1);
             }
-            time = EditorGUILayout.Slider("시간(초)", time, 0, Mathf.Max(.001f, data.Draft.AttackDuration));
+            time = EditorGUILayout.Slider("시간(초)", time, 0, previewDuration);
             Rect timeline = GUILayoutUtility.GetRect(10, 22, GUILayout.ExpandWidth(true));
             EditorGUI.DrawRect(timeline, new Color(.14f, .14f, .14f));
-            foreach (float t in data.Draft.AttackTimes ?? Array.Empty<float>())
+            if (buff != null)
             {
-                float x = timeline.x + Mathf.Clamp01(t / Mathf.Max(.001f, data.Draft.AttackDuration)) * timeline.width;
+                float begin = Mathf.Clamp01(buff.BuffTime / previewDuration);
+                float end = Mathf.Clamp01((buff.BuffTime + buff.BuffDuration) / previewDuration);
+                EditorGUI.DrawRect(new Rect(timeline.x + begin * timeline.width, timeline.y, Mathf.Max(0, end - begin) * timeline.width, timeline.height), new Color(.2f, .55f, .33f));
+            }
+            else foreach (float t in data.Draft.AttackTimes ?? Array.Empty<float>())
+            {
+                float x = timeline.x + Mathf.Clamp01(t / previewDuration) * timeline.width;
                 EditorGUI.DrawRect(new Rect(x, timeline.y, 2, timeline.height), Color.red);
             }
-            float cursor = timeline.x + time / Mathf.Max(.001f, data.Draft.AttackDuration) * timeline.width;
+            float cursor = timeline.x + time / previewDuration * timeline.width;
             EditorGUI.DrawRect(new Rect(cursor, timeline.y, 2, timeline.height), Color.white);
-            EditorGUILayout.LabelField("빨강: 타격 시점 / 흰색: 현재 시각", EditorStyles.miniLabel);
-            previewTarget = new Vector3(0, .75f, EditorGUILayout.FloatField("미리보기 대상 Z", previewTarget.z));
+            EditorGUILayout.LabelField(buff != null ? "초록 구간은 버프 적용 시간" : "빨강: 타격 시점 / 흰색: 현재 시각", EditorStyles.miniLabel);
+            if (buff == null) previewTarget = new Vector3(0, .75f, EditorGUILayout.FloatField("미리보기 대상 Z", previewTarget.z));
             Rect rect = GUILayoutUtility.GetRect(100, 300, GUILayout.ExpandWidth(true), GUILayout.ExpandHeight(true));
             if (!string.IsNullOrEmpty(previewError))
             {
@@ -288,13 +323,14 @@ namespace EverWind.SkillEditing
             try
             {
                 string path = SkillEditorGenerate.Generate(data);
+                string buildError = null;
+                try { EntityEditorGenerate.BuildContent(); }
+                catch (Exception e) { buildError = e.Message; }
                 selected = AssetDatabase.LoadAssetAtPath<SkillDefinition>(path); Load();
-                feedback = "SO · RO 프리팹 · 카탈로그 · 서버 GameData.ewdata 저장 완료."; feedbackType = MessageType.Info;
-                if (autoBuild)
-                {
-                    try { EntityEditorGenerate.BuildContent(); feedback += " 콘텐츠 빌드 완료."; }
-                    catch (Exception e) { feedback += " 저장은 완료했지만 빌드 실패: " + e.Message; feedbackType = MessageType.Warning; }
-                }
+                feedback = buildError == null
+                    ? "스킬 저장·등록·Addressables 빌드 완료."
+                    : "스킬은 저장됐지만 Addressables 빌드에 실패했습니다. Tools > EverWind > Rebuild Addressables에서 다시 빌드할 수 있습니다.\n" + buildError;
+                feedbackType = buildError == null ? MessageType.Info : MessageType.Error;
                 EditorGUIUtility.PingObject(selected);
             }
             finally { busy = false; }

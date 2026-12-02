@@ -22,7 +22,7 @@ public sealed class GameplayIntegration : MonoBehaviour
 
     public Action<int, ushort> ApplyTutorialStep;
 
-    public EffectManager Effects;
+
 
     public GameplayCatalog Catalog => Registry.Catalog;
 
@@ -41,8 +41,6 @@ public sealed class GameplayIntegration : MonoBehaviour
 
     readonly Queue<ServerMessage> queued = new Queue<ServerMessage>();
 
-    readonly Dictionary<int, double> cooldowns = new Dictionary<int, double>();
-
     readonly HashSet<string> hits = new HashSet<string>();
 
     bool initialized;
@@ -53,17 +51,14 @@ public sealed class GameplayIntegration : MonoBehaviour
 
     bool cameraDone;
 
-    public HealthChanged CurrentHealth => new HealthChanged { Entity = Player != null ? Player.EntityId : 0, Hp = Player != null ? Player.Hp : 0, MaxHp = Player != null ? Player.MaxHp : 0 };
-
     public SkillCooldownChanged GetSkillCooldown(int skill)
     {
         if (Registry.Progression.Skills.TryGetValue(skill, out PlayerProgression.SkillProgress progress))
         {
-            double endsAt = cooldowns.TryGetValue(skill, out double localEnd) ? Math.Max(localEnd, progress.CooldownEndsAt) : progress.CooldownEndsAt;
-            return new SkillCooldownChanged { Skill = skill, EndsAt = endsAt, Duration = progress.Cooldown };
+            return new SkillCooldownChanged { Skill = skill, EndsAt = progress.CooldownEndsAt, Duration = progress.Cooldown };
         }
 
-        return new SkillCooldownChanged { Skill = skill, EndsAt = cooldowns.TryGetValue(skill, out double at) ? at : 0, Duration = Catalog != null ? Catalog.Cooldown(skill) : 0 };
+        return new SkillCooldownChanged { Skill = skill, EndsAt = 0, Duration = Catalog != null ? Catalog.Cooldown(skill) : 0 };
     }
 
     void Awake()
@@ -129,7 +124,6 @@ public sealed class GameplayIntegration : MonoBehaviour
         {
             profileAction = ActionKind.None; profileActionId = 0;
             Equipment.Clear();
-            cooldowns.Clear();
             hits.Clear();
         }
 
@@ -158,12 +152,6 @@ public sealed class GameplayIntegration : MonoBehaviour
             ReviveRemaining = m.Duration;
         }
 
-        if (m.Kind == EventKind.ActionStarted && own && (ActionKind)m.Code == ActionKind.Attack)
-        {
-            float cooldown = Registry.Progression.Skills.TryGetValue(m.Definition, out PlayerProgression.SkillProgress progress) ? progress.Cooldown : Catalog.Cooldown(m.Definition);
-            cooldowns[m.Definition] = m.ServerTime + cooldown;
-
-        }
 
     }
 
@@ -182,6 +170,7 @@ public sealed class GameplayIntegration : MonoBehaviour
 
     void Update()
     {
+        if (Time.unscaledTime >= nextUIRefresh) { nextUIRefresh = Time.unscaledTime + .1f; PublishUIState(); }
         if (!initialized)
         {
             return;
@@ -248,7 +237,7 @@ public sealed class GameplayIntegration : MonoBehaviour
     {
         if (Catalog.HasSkill(index + 1))
         {
-            Player?.GetComponent<PlayerActionController>().RequestAttack(index + 1);
+            Player?.GetComponent<PlayerActionController>().RequestAttack(Registry.Progression.SkillId(index + 1));
         }
     }
 
@@ -268,7 +257,7 @@ public sealed class GameplayIntegration : MonoBehaviour
 
     public void ShowDamage(Vector3 position, ServerMessage m)
     {
-        string key = m.Epoch + ":" + m.ActionId + ":" + m.Entity;
+        string key = m.Epoch + ":" + m.ActionId + ":" + m.Entity + ":" + m.ServerTime.ToString("R") + ":" + m.Hp.ToString("R");
 
         if (!hits.Add(key))
         {
@@ -280,16 +269,118 @@ public sealed class GameplayIntegration : MonoBehaviour
             hits.Clear();
         }
 
-        Effects.PlayEffect("Damaged", position);
+
         if (Camera.main != null) PlayEvents.EvUIDamage(new UIDamageData { ScreenPosition = Camera.main.WorldToScreenPoint(position + Vector3.up * 1.5f), Amount = Mathf.RoundToInt(m.Value) });
     }
 
-    public void PlaySwing(int skill, Vector3 p)
+    float nextUIRefresh;
+    void OnEnable()
     {
-        var definition = Catalog.Skill(skill);
-        if (definition == null || definition.SwingEffect == null) return;
-        var effect = Instantiate(definition.SwingEffect, p, Quaternion.identity);
-        Destroy(effect, 3);
+        PlayEvents.UIStateRequested += PublishUIState;
+        PlayEvents.UICommandRequested += ExecuteUICommand;
+    }
+    void OnDisable()
+    {
+        PlayEvents.UIStateRequested -= PublishUIState;
+        PlayEvents.UICommandRequested -= ExecuteUICommand;
+        PlayEvents.EvUIStateChanged(new InGameUIState());
+    }
+    void ExecuteUICommand(UICommand command)
+    {
+        if (Registry == null || Registry.Transport == null || !Registry.Transport.Ready || Player == null) return;
+        if (ContainerInMap.Current == null || Catalog == null) return;
+        var catalog = Catalog;
+        switch (command.Kind)
+        {
+        case UICommandKind.Skill: Attack(command.Id - 1); break;
+        case UICommandKind.UseItem:
+            var item = catalog.Item(command.Id);
+            if (item != null && Registry.Inventory.TryGetValue(command.Id, out int count) && count > 0) Use(item);
+            break;
+        case UICommandKind.Unequip: Unequip((EquipmentItem.EquipmentType)command.Id); break;
+        case UICommandKind.Craft:
+            foreach (var recipe in catalog.Recipes) if (recipe.Id == command.Id) { Craft(recipe.Definition); break; }
+            break;
+        case UICommandKind.ClaimQuest: Quests.ClaimReward(command.Id); break;
+        case UICommandKind.UpgradeStat: Send(new Request { Kind = RequestKind.UpgradeStat, Definition = command.Id }); break;
+        case UICommandKind.UpgradeSkill: Send(new Request { Kind = RequestKind.UpgradeSkill, Definition = command.Id }); break;
+        case UICommandKind.ChooseClass: Send(new Request { Kind = RequestKind.ChooseClass, Definition = command.Id }); break;
+        case UICommandKind.Revive: Revive(); break;
+        case UICommandKind.Logout: Registry.Transport.Logout(); break;
+        }
+    }
+    UIItemData Item(int id, int count, int slot = 0)
+    {
+        var definition = Registry.Catalog.Item(id);
+        return new UIItemData { Id = id, Count = count, Slot = slot, Name = definition != null ? definition.ItemName : id.ToString(), Description = definition != null ? definition.ItemInstruction : "", Icon = definition != null ? definition.ItemImage : null, Usable = definition is IUsableItem };
+    }
+    public void PublishUIState()
+    {
+        var state = new InGameUIState();
+        if (Registry == null || Registry.Transport == null || ContainerInMap.Current == null || Registry.Catalog == null) { PlayEvents.EvUIStateChanged(state); return; }
+        var player = Registry.LocalActor;
+        state.Ready = Registry.Transport.Ready && player != null;
+        state.Hp = player != null ? player.Hp : 0; state.MaxHp = player != null ? player.MaxHp : 0;
+        state.Dead = player != null && player.Mode == PlayerMode.Dead;
+        state.ReviveRemaining = ReviveRemaining;
+        state.Level = Registry.Progression.Level; state.Experience = Registry.Progression.Experience; state.RequiredExperience = Registry.Progression.RequiredExperience;
+        var progression = Registry.Progression;
+        state.GrowthLoaded = progression.IsLoaded;
+        state.CharacterClass = progression.CharacterClass;
+        state.StatPoints = progression.StatPoints;
+        state.SkillPoints = progression.SkillPoints;
+        state.AttackPower = progression.AttackPower;
+        state.DefencePower = progression.DefencePower;
+        state.MoveSpeed = progression.MoveSpeed;
+        state.BaseMoveSpeed = progression.BaseMoveSpeed;
+        state.SpeedRank = progression.MoveSpeedRank;
+        state.MapCenter = Registry.MapCenter; state.MapRadius = Registry.MapRadius;
+        state.MapId = Registry.CurrentMap;
+        state.TutorialPhase = TutorialPhase;
+        state.TutorialCleared = state.TutorialPhase == 0 ? CameraTutorialCompleted : state.TutorialPhase > 0 && state.TutorialPhase < 8 && (TutorialEvidence & (1 << state.TutorialPhase)) != 0;
+        state.PlayerPosition = player != null ? player.transform.position : Vector3.zero;
+        state.SelectedTarget = player != null && player.Controller != null && player.Controller.SelectedTarget != null ? player.Controller.SelectedTarget.EntityId : 0;
+        var items = new List<UIItemData>();
+        foreach (var entry in Registry.Inventory) if (entry.Value > 0) items.Add(Item(entry.Key, entry.Value));
+        items.Sort((a, b) => a.Id.CompareTo(b.Id)); state.Items = items.ToArray();
+        var equipment = new List<UIItemData>();
+        foreach (var entry in Equipment) equipment.Add(Item(entry.Value, 1, entry.Key));
+        state.Equipment = equipment.ToArray();
+        var skills = new List<UISkillData>();
+        foreach (var entry in Registry.Catalog.Skills)
+        {
+            if (!Enumerable.Range(1, 5).Any(slot => progression.SkillId(slot) == entry.Id)) continue;
+            var cooldown = GetSkillCooldown(entry.Id);
+            Registry.Progression.Skills.TryGetValue(entry.Id, out var growth);
+            skills.Add(new UISkillData { Id = entry.Id, Slot = entry.Definition != null ? entry.Definition.AnimationSlot : entry.Id, Icon = entry.Definition != null ? entry.Definition.Icon : null, Upgradeable = entry.Definition != null && entry.Definition.CanExecute, Name = progression.CharacterClass == 2 ? entry.Definition.name : GrowthPopup.SkillName(entry.Id, entry.Definition != null ? entry.Definition.name : entry.Id.ToString()), Rank = growth != null ? growth.Rank : 0, Available = state.Ready && !state.Dead && entry.Definition != null && entry.Definition.CanExecute && Registry.Progression.CanUseSkill(entry.Id), Remaining = (float)Math.Max(0, cooldown.EndsAt - Registry.Transport.EstimatedServerTime), Duration = cooldown.Duration });
+        }
+        state.Skills = skills.OrderBy(s => s.Slot).ToArray();
+        var recipes = new List<UIRecipeData>();
+        foreach (var entry in Registry.Catalog.Recipes)
+        {
+            var definition = entry.Definition; if (definition == null) continue;
+            var ingredients = new List<UIItemData>(); bool available = state.Ready && !state.Dead;
+            foreach (var ingredient in definition.Ingredients)
+            {
+                int id = Registry.Catalog.ItemId(ingredient.IngredientItem);
+                Registry.Inventory.TryGetValue(id, out int owned);
+                var data = Item(id, ingredient.Amount); data.Description = "보유 " + owned + " / 필요 " + ingredient.Amount;
+                ingredients.Add(data); available &= id > 0 && owned >= ingredient.Amount;
+            }
+            Sprite icon = null;
+            foreach (var item in Registry.Catalog.Items) if (item.Definition != null && (item.Definition.ItemName == definition.ResultItemName || item.Definition.name == definition.ResultItemName)) { icon = item.Definition.ItemImage; break; }
+            recipes.Add(new UIRecipeData { Id = entry.Id, Name = definition.ResultItemName, Icon = icon, Available = available, Ingredients = ingredients.ToArray() });
+        }
+        state.Recipes = recipes.ToArray();
+        var quests = new List<UIQuestData>();
+        if (Quests != null) foreach (var progress in Quests.ActiveQuests)
+        {
+            if (progress.Quest == null) continue;
+            quests.Add(new UIQuestData { Id = progress.Quest.QuestId, Name = progress.Quest.QuestName, Description = progress.Quest.QuestDescription, Complete = progress.IsCompleted, Claimed = progress.RewardClaimed });
+        }
+        state.Quests = quests.ToArray();
+        state.Enemies = Player != null && Player.Controller != null ? Player.Controller.EnemyValues() : Array.Empty<UIEnemyData>();
+        PlayEvents.EvUIStateChanged(state);
     }
 
     void OnDestroy()

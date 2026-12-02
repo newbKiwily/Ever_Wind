@@ -93,7 +93,9 @@ enum class EventKind : uint16_t
     Tutorial,
     Saved,
     Growth,
-    SkillRank
+    SkillRank,
+    BuffApplied,
+    ClassState
 };
 }
 
@@ -134,7 +136,8 @@ enum class RequestKind : uint16_t
     UpgradeStat,
     UpgradeSkill,
     ResetStats,
-    ResetSkills
+    ResetSkills,
+    ChooseClass
 };
 }
 
@@ -189,6 +192,8 @@ struct Event
     Vec3 position{}, velocity{};
 
     float hp = 0, maxHp = 0, radius = 0, duration = 0, hitTime = 0, value = 0;
+
+    float baseMoveSpeed = 0;
 
     Mode mode = Mode::NonCombat;
 

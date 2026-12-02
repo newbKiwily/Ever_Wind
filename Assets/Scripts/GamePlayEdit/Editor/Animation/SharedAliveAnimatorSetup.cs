@@ -1,5 +1,7 @@
 using System.Collections.Generic;
 
+using EverWind.EntityEditing;
+
 using UnityEditor;
 
 using UnityEditor.Animations;
@@ -12,7 +14,7 @@ public static class SharedAliveAnimatorSetup
 {
     private const string Folder = "Assets/Scripts/GamePlayEdit/Animation/Shared";
 
-    private static readonly string[] States = { "Idle", "Run", "CombatIdle", "CombatRun", "Skill1", "Skill2", "Skill3", "Skill4", "Skill5", "Gather", "Craft", "Hit", "Knockback", "Dead" };
+    private static readonly string[] States = { "Idle", "Run", "CombatIdle", "CombatRun", "Skill1", "Skill2", "Skill3", "Skill4", "Ulti", "Gather", "Craft", "Hit", "Knockback", "Dead" };
 
     [MenuItem("EverWind/Animation/Build Shared Alive Animator")]
     public static void Build()
@@ -84,8 +86,7 @@ public static class SharedAliveAnimatorSetup
 
             for (int slot = 1; slot <= 7; ++slot)
             {
-                string name = slot <= 5 ? "Skill" + slot : slot == 6 ? "Gather"
-                                                                     : "Craft";
+                string name = slot <= 5 ? SkillDefinition.AnimationState(slot) : slot == 6 ? "Gather" : "Craft";
                 var start = Transition(machine, states[name]);
 
                 start.canTransitionToSelf = true;
@@ -201,7 +202,7 @@ public static class SharedAliveAnimatorSetup
 
             for (int i = 0; i < entries.Count; ++i)
             {
-                var clip = profile.ResolveClip(entries[i].Key.name);
+                var clip = profile.ResolveClip(entries[i].Key.name, (profile as PlayerVisualProfile)?.DefaultAnimation);
 
                 entries[i] = new KeyValuePair<AnimationClip, AnimationClip>(entries[i].Key, clip);
             }
@@ -210,24 +211,12 @@ public static class SharedAliveAnimatorSetup
 
             profile.Controller = overrides;
 
-            if (profile.Skills == null || profile.Skills.Length != 5)
-            {
-                profile.Skills = new AnimationClip[5];
-            }
-
-            for (int i = 0; i < 5; ++i)
-            {
-                if (profile.Skills[i] == null)
-                {
-                    profile.Skills[i] = profile.ResolveClip("Skill" + (i + 1));
-                }
-            }
-
             EditorUtility.SetDirty(profile);
             EditorUtility.SetDirty(overrides);
         }
 
         AssetDatabase.SaveAssets();
+        EntityEditorGenerate.BuildContent();
     }
 
     public static void ConfigureSuccess(AnimatorController controller)

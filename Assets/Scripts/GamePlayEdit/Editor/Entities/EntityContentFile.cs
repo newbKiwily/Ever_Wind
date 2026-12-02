@@ -36,8 +36,11 @@ namespace EverWind.EntityEditing
                     continue;
                 }
                 if (p[0] != "monster" && p[0] != "resource" && p[0] != "item" && p[0] != "skill" && p[0] != "player" && p[0] != "recipe" && p[0] != "ingredient") continue;
-                int expected = p[0] == "monster" ? 11 : p[0] == "resource" ? 7 : p[0] == "player" ? 3 : p[0] == "item" ? 9 : p[0] == "skill" ? 12 : 5;
-                if (p.Length != expected) throw new InvalidOperationException("기존 콘텐츠 행의 필드 수가 잘못되었습니다: " + value);
+                int expected = p[0] == "monster" || p[0] == "skill" ? 12 : p[0] == "resource" ? 7 : p[0] == "player" ? 3 : p[0] == "item" ? 9 : 5;
+                if (p.Length != expected && !(p[0] == "monster" && p.Length == 11))
+                    throw new InvalidOperationException("기존 콘텐츠 행의 필드 수가 잘못되었습니다: " + value);
+                if (p[0] == "monster" && p.Length == expected)
+                    NonNegative(float.Parse(p[11], Culture), "몬스터 리스폰 시간");
                 int id = p[0] == "player" ? 0 : int.Parse(p[1], Culture);
                 if (p[0] == "ingredient")
                 {
@@ -68,7 +71,7 @@ namespace EverWind.EntityEditing
 
         public string Upsert(string type, int id, IEnumerable<string> replacement, bool replace)
         {
-            if (type != "item" && type != "recipe" && type != "resource" && type != "skill") throw new InvalidOperationException("지원하지 않는 편집 행입니다.");
+            if (type != "item" && type != "recipe" && type != "resource" && type != "skill" && type != "monster") throw new InvalidOperationException("지원하지 않는 편집 행입니다.");
             if (Has(type, id) != replace) throw new InvalidOperationException(replace ? "수정할 서버 정의가 없습니다." : "이미 사용 중인 서버 정의 ID입니다.");
             string[] block = replacement.ToArray();
             if (block.Length == 0) throw new InvalidOperationException("저장할 콘텐츠 행이 없습니다.");
@@ -82,7 +85,7 @@ namespace EverWind.EntityEditing
                     var p = line.Split((char[])null, StringSplitOptions.RemoveEmptyEntries);
                     bool match = p.Length > 1 && int.TryParse(p[1], out int lineId) && lineId == id;
                     if (match && p[0] == type) output.AddRange(block);
-                    else if (!(match && (type == "recipe" && p[0] == "ingredient" || type == "skill" && (p[0] == "skillhit" || p[0] == "skillro" || p[0] == "skillrank")))) output.Add(line);
+                    else if (!(match && (type == "recipe" && p[0] == "ingredient" || type == "skill" && (p[0] == "skillhit" || p[0] == "skillro" || p[0] == "skillrank" || p[0] == "skillbuff")))) output.Add(line);
                 }
                 result = string.Join(newline, output);
             }
@@ -95,15 +98,16 @@ namespace EverWind.EntityEditing
             if (data.Alive && (data.Attack < 0 || data.Defence < 0)) throw new InvalidOperationException("공격력·방어력은 0 이상이어야 합니다.");
             if (data.Kind == EntityEditorKind.Player) return;
             string type = data.Kind == EntityEditorKind.Monster ? "monster" : "resource";
-            if (data.DefinitionId <= 0 || Has(type, data.DefinitionId)) throw new InvalidOperationException("사용하지 않는 양수 정의 ID를 입력하세요.");
+            if (data.DefinitionId <= 0 || Has(type, data.DefinitionId) != data.Editing) throw new InvalidOperationException(data.Editing ? "수정할 서버 정의가 없습니다." : "사용하지 않는 양수 정의 ID를 입력하세요.");
             Positive(data.Radius, "반경");
             if (data.Kind == EntityEditorKind.Monster)
             {
-                if (data.VisualId < 0 || data.VisualId > 65535 || Rows("monster").Any(p => int.Parse(p[2], Culture) == data.VisualId))
+                if (data.VisualId < 0 || data.VisualId > 65535 || Rows("monster").Any(p => int.Parse(p[2], Culture) == data.VisualId && (!data.Editing || int.Parse(p[1], Culture) != data.DefinitionId)))
                     throw new InvalidOperationException("사용하지 않는 외형 ID(0~65535)를 입력하세요.");
                 if (data.MaxHp <= 0 || data.Experience < 0) throw new InvalidOperationException("HP는 양수, 경험치는 0 이상이어야 합니다.");
                 NonNegative(data.MoveSpeed, "이동 속도");
                 NonNegative(data.AttackCooldown, "공격 주기");
+                NonNegative(data.RespawnSeconds, "리스폰 시간");
                 if (!Has("skill", data.AttackSkillId)) throw new InvalidOperationException("서버에 존재하는 공격 스킬 ID를 입력하세요.");
                 string[] skill = Rows("skill").First(p => int.Parse(p[1], Culture) == data.AttackSkillId);
                 int kind = int.Parse(skill[10], Culture);
@@ -127,10 +131,10 @@ namespace EverWind.EntityEditing
                 return string.Join(newline, lines.Select(line => line.TrimStart().StartsWith("player ") || line.TrimStart().StartsWith("player\t") ? row : line));
             }
             if (data.Kind == EntityEditorKind.Monster)
-                row = string.Join(" ", "monster", data.DefinitionId, data.VisualId, data.Attack, data.Defence, F(data.MoveSpeed), data.MaxHp, F(data.Radius), data.Experience, data.AttackSkillId, F(data.AttackCooldown));
+                row = string.Join(" ", "monster", data.DefinitionId, data.VisualId, data.Attack, data.Defence, F(data.MoveSpeed), data.MaxHp, F(data.Radius), data.Experience, data.AttackSkillId, F(data.AttackCooldown), F(data.RespawnSeconds));
             else
                 row = string.Join(" ", "resource", data.DefinitionId, data.ItemId, data.Capacity, F(data.Radius), F(data.GatherTime), F(data.RefillDelay));
-            return original + (original.EndsWith("\n") ? "" : newline) + row + newline;
+            return Upsert(data.Kind == EntityEditorKind.Monster ? "monster" : "resource", data.DefinitionId, new[] { row }, data.Editing);
         }
 
         public static void Positive(float value, string name)

@@ -1,0 +1,56 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4dfe8126ca4df06498bd9c09afa3f06d, type: 3}
+  m_Name: Firewall
+  m_EditorClassIdentifier: Assembly-CSharp::EverWind.Gameplay.RangedSkill
+  Id: 7
+  Kind: 1
+  RequiresTarget: 1
+  AnimationSlot: 2
+  SwingEffect: {fileID: 3500750938089232441, guid: a728a4683f91ca346b1fc6be3b4269f9, type: 3}
+  SwingOrigin: 1
+  Icon: {fileID: 21300000, guid: 2938de433fc9e2b4cbb96f5f9940f4bc, type: 3}
+  SwingEffectOffset: {x: 0, y: 0, z: -0.5}
+  SwingEffectRotation: {x: 0, y: 0, z: 0}
+  SwingEffectScale: {x: 1, y: 1, z: 1}
+  EffectDelay: 0.4
+  RangeDetector: {fileID: 5750588832245401944, guid: 0e55aac91921272499150cfe0ad3f960, type: 3}
+  Reach: 8
+  Damage: 4
+  AttackDuration: 1.4
+  Cooldown: 5
+  AttackTimes:
+  - 0.4984297
+  - 0.6
+  - 0.7
+  - 0.8
+  - 0.9
+  - 1
+  - 1.1
+  Animation: {fileID: 7400000, guid: 6d081488e20d45f41b3b5035f4f8fa34, type: 2}
+  CastEffect: {fileID: 6294508013172393196, guid: 043176b6a68be2b43b073aaaa4782c7d, type: 3}
+  CastEffectOffset: {x: 1, y: 0, z: 0.5}
+  CastEffectRotation: {x: 0, y: 0, z: 0}
+  CastEffectScale: {x: 1, y: 1, z: 1}
+  CastEffectTime: 0
+  AuthoredTiming: 1
+  SpawnPoint: 1
+  Offset: {x: 0, y: 0, z: -0.6}
+  SpawnTime: 0.3
+  ServerRadius: 2
+  DetectionShapes:
+  - Origin: {x: 1, y: 0, z: 0}
+    Radius: 0.5
+  - Origin: {x: 0, y: 0, z: 0}
+    Radius: 0.5
+  - Origin: {x: -1, y: 0, z: 0}
+    Radius: 0.5

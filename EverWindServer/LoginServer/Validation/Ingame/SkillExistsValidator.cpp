@@ -22,6 +22,6 @@ Error SkillExistsValidator::Validate(const ValidationContext &context) const
         return Error::BadRequest;
     }
 
-    return c.player.growth.SkillRank(c.request.definition) > 0 ? Error::None : Error::UnlearnedSkill;
+    return c.player.characterClass != 0 && c.player.growth.SkillRank(c.player.SkillSlot(c.request.definition)) > 0 ? Error::None : Error::UnlearnedSkill;
 }
 }

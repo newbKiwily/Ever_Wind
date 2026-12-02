@@ -1,0 +1,44 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 01d177220b020ad41b36b975de501b8b, type: 3}
+  m_Name: Meditation
+  m_EditorClassIdentifier: Assembly-CSharp::EverWind.Gameplay.BuffSkill
+  Id: 13
+  Kind: 3
+  RequiresTarget: 0
+  AnimationSlot: 4
+  SwingEffect: {fileID: 0}
+  SwingOrigin: 0
+  Icon: {fileID: 21300000, guid: cebbce93e31944c4581ff93f1b855d02, type: 3}
+  SwingEffectOffset: {x: 0, y: 0, z: 0}
+  SwingEffectRotation: {x: 0, y: 0, z: 0}
+  SwingEffectScale: {x: 1, y: 1, z: 1}
+  EffectDelay: 0.26666668
+  RangeDetector: {fileID: 0}
+  Reach: 0
+  Damage: 0
+  AttackDuration: 1.3333334
+  Cooldown: 8
+  AttackTimes:
+  - 0.5
+  Animation: {fileID: 7400000, guid: 6d081488e20d45f41b3b5035f4f8fa34, type: 2}
+  CastEffect: {fileID: 5824670795371433373, guid: f6fd568b816c64943a44efc3add3a881, type: 3}
+  CastEffectOffset: {x: 0, y: 0, z: 0}
+  CastEffectRotation: {x: 0, y: 0, z: 0}
+  CastEffectScale: {x: 1, y: 1, z: 1}
+  CastEffectTime: 0
+  AuthoredTiming: 1
+  BuffDuration: 5
+  BuffTime: 0.6666667
+  AttackBonus: 15
+  DefenceBonus: 0
+  MoveSpeedBonus: 1

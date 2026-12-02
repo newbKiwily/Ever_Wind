@@ -28,7 +28,8 @@ public enum RequestKind : ushort
     UpgradeStat,
     UpgradeSkill,
     ResetStats,
-    ResetSkills
+    ResetSkills,
+    ChooseClass
 }
 
 public enum EventKind : ushort
@@ -52,7 +53,9 @@ public enum EventKind : ushort
     Tutorial,
     Saved,
     Growth,
-    SkillRank
+    SkillRank,
+    BuffApplied,
+    ClassState
 }
 
 public enum PlayerMode : ushort
@@ -144,6 +147,7 @@ public sealed class ServerMessage
     public double ServerTime;
     public Vector3 Position, Velocity;
     public float Hp, MaxHp, Radius, Duration, HitTime, Value;
+    public float BaseMoveSpeed;
     public PlayerMode Mode;
 }
 

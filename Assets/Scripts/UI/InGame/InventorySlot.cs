@@ -1,1 +1,1 @@
-public sealed class InventorySlot : ButtonSlot { protected override void OnClick(){PlayEvents.EvUICommand(UICommandKind.UseItem,Value);} }
+public sealed class InventorySlot : ButtonSlot { protected override void OnClick(){Popups.Execute(UICommandKind.UseItem,Value);} }

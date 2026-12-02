@@ -80,6 +80,7 @@ public static unsafe class PacketMethod
         case PacketType.C2S_UPGRADE_SKILL_REQUEST:
         case PacketType.C2S_RESET_STATS_REQUEST:
         case PacketType.C2S_RESET_SKILLS_REQUEST:
+        case PacketType.C2S_CHOOSE_CLASS_REQUEST:
             return true;
         default:
             return false;
@@ -281,13 +282,14 @@ public static unsafe class PacketMethod
             return Encode(PacketType.C2S_UPGRADE_STAT_REQUEST, payload);
         }
         case RequestKind.UpgradeSkill:
+        case RequestKind.ChooseClass:
         {
             var payload = new UpgradeSkillRequestPayload();
             payload.RequestId = request.RequestId;
             payload.Epoch = request.Epoch;
             payload.Revision = request.Revision;
             payload.Definition = request.Definition;
-            return Encode(PacketType.C2S_UPGRADE_SKILL_REQUEST, payload);
+            return Encode(request.Kind == RequestKind.ChooseClass ? PacketType.C2S_CHOOSE_CLASS_REQUEST : PacketType.C2S_UPGRADE_SKILL_REQUEST, payload);
         }
         case RequestKind.ResetStats:
         {
@@ -500,7 +502,7 @@ public static unsafe class PacketMethod
 
         case PacketType.S2C_STATS:
             var stats = ReadPayload<StatsPayload>(payload);
-            var messageStats = new ServerMessage { Kind = EventKind.Stats, Entity = stats.Entity, Epoch = stats.Epoch, Revision = stats.Revision, Sequence = stats.Sequence, ServerTime = stats.ServerTime, Position = stats.Position, Velocity = stats.Velocity, Hp = stats.Hp, MaxHp = stats.MaxHp, Radius = stats.Radius, Definition = stats.Definition, Mode = stats.Mode, Target = stats.Target, Value = stats.Value, Duration = stats.Duration };
+            var messageStats = new ServerMessage { Kind = EventKind.Stats, Entity = stats.Entity, Epoch = stats.Epoch, Revision = stats.Revision, Sequence = stats.Sequence, ServerTime = stats.ServerTime, Position = stats.Position, Velocity = stats.Velocity, Hp = stats.Hp, MaxHp = stats.MaxHp, Radius = stats.Radius, Definition = stats.Definition, Mode = stats.Mode, Target = stats.Target, Value = stats.Value, Duration = stats.Duration, BaseMoveSpeed = stats.BaseMoveSpeed };
             UnityMainThreadDispatcher.EnqueueWork(() =>
             {
                 if (transport.IsCurrent(generation)) HandleStatsPacket(transport, messageStats);
@@ -553,11 +555,21 @@ public static unsafe class PacketMethod
             break;
 
         case PacketType.S2C_SKILL_RANK:
+        case PacketType.S2C_CLASS_STATE:
             var skillrank = ReadPayload<SkillRankPayload>(payload);
-            var messageSkillRank = new ServerMessage { Kind = EventKind.SkillRank, Entity = skillrank.Entity, Epoch = skillrank.Epoch, Revision = skillrank.Revision, Sequence = skillrank.Sequence, ServerTime = skillrank.ServerTime, Definition = skillrank.Definition, Code = skillrank.Code, Value = skillrank.Value, Duration = skillrank.Duration, HitTime = skillrank.HitTime };
+            var messageSkillRank = new ServerMessage { Kind = id == (ushort)PacketType.S2C_CLASS_STATE ? EventKind.ClassState : EventKind.SkillRank, Entity = skillrank.Entity, Epoch = skillrank.Epoch, Revision = skillrank.Revision, Sequence = skillrank.Sequence, ServerTime = skillrank.ServerTime, Definition = skillrank.Definition, Code = skillrank.Code, Value = skillrank.Value, Duration = skillrank.Duration, HitTime = skillrank.HitTime };
             UnityMainThreadDispatcher.EnqueueWork(() =>
             {
                 if (transport.IsCurrent(generation)) HandleSkillRankPacket(transport, messageSkillRank);
+            });
+            break;
+
+        case PacketType.S2C_BUFF_APPLIED:
+            var buff = ReadPayload<BuffAppliedPayload>(payload);
+            var messageBuff = new ServerMessage { Kind = EventKind.BuffApplied, Entity = buff.Entity, Epoch = buff.Epoch, ServerTime = buff.ServerTime, Definition = buff.Definition, Duration = buff.Duration };
+            UnityMainThreadDispatcher.EnqueueWork(() =>
+            {
+                if (transport.IsCurrent(generation) && transport.Accept(messageBuff)) ContainerInMap.Current.Receive(messageBuff);
             });
             break;
 

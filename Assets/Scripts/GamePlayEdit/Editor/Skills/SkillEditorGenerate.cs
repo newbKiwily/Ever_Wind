@@ -28,7 +28,11 @@ namespace EverWind.SkillEditing
         public float Knockback, DamageRatio = -1, LegacyAreaRadius;
         public string SourceContent;
         public string Path => Source != null ? AssetDatabase.GetAssetPath(Source) : "Assets/Scripts/GamePlayEdit/Skills/" + AssetName + ".asset";
-        public string ROPath => "Assets/Scripts/GamePlayEdit/Skills/RO/Skill" + Draft.Id + "RO.prefab";
+        public string ROPath => Source != null && Source.RangeDetector != null
+            ? AssetDatabase.GetAssetPath(Source.RangeDetector)
+            : "Assets/Scripts/GamePlayEdit/Skills/RO/" + ROName(Draft.Id) + ".prefab";
+
+        internal static string ROName(int id) => (id == 5 ? SkillDefinition.AnimationState(5) : "Skill" + id) + "RO";
     }
 
     public static class SkillEditorGenerate
@@ -44,10 +48,16 @@ namespace EverWind.SkillEditing
             int id = Math.Max(content.NextId("skill"), (catalog?.Skills ?? Array.Empty<GameplayCatalog.SkillEntry>()).Select(e => e.Id).DefaultIfEmpty(0).Max() + 1);
             var draft = (SkillDefinition)ScriptableObject.CreateInstance(type);
             draft.hideFlags = HideFlags.HideAndDontSave; draft.Id = id; draft.AuthoredTiming = true;
-            return new SkillEditorData { Catalog = catalog, Draft = draft, SourceContent = File.ReadAllText(MapEditorExport.ContentPath, Encoding.UTF8) };
+            var data = new SkillEditorData { Catalog = catalog, Draft = draft, SourceContent = File.ReadAllText(MapEditorExport.ContentPath, Encoding.UTF8) };
+            if (draft is BuffSkill)
+            {
+                draft.AnimationSlot = 4;
+                for (int i = 0; i < data.Cooldowns.Length; ++i) data.Cooldowns[i] = draft.Cooldown;
+            }
+            return data;
         }
 
-        public static SkillEditorData Load(GameplayCatalog catalog, SkillDefinition source)
+        public static SkillEditorData Load(GameplayCatalog catalog, SkillDefinition source, SceneAsset registration = null)
         {
             Require(catalog != null && source != null && EditorUtility.IsPersistent(source), "Project의 등록된 스킬 SO를 지정하세요.");
             var entries = catalog.Skills ?? Array.Empty<GameplayCatalog.SkillEntry>();
@@ -63,12 +73,23 @@ namespace EverWind.SkillEditing
             {
                 s.AttackDuration = P(row[2]); s.AttackTimes = new[] { P(row[3]) }; s.Reach = P(row[4]); s.Damage = P(row[5]); s.Cooldown = P(row[6]);
                 s.RequiresTarget = row[11] == "1"; s.AuthoredTiming = true;
-                var profile = AssetDatabase.LoadAssetAtPath<ActionVisualProfile>("Assets/Scripts/GamePlayEdit/Characters/Player/PlayerProfile.asset");
-                if (s.Animation == null && profile != null) s.Animation = profile.ResolveClip("Skill" + s.AnimationSlot);
+                var profile = EntityEditorGenerate.LoadPlayerProfile(registration);
+                if (s.Animation == null && profile != null)
+                    s.Animation = profile.ResolveClip(SkillDefinition.AnimationState(s.AnimationSlot), (profile as PlayerVisualProfile)?.DefaultAnimation);
             }
             foreach (string line in text.Split('\n'))
             {
                 var p = line.Split((char[])null, StringSplitOptions.RemoveEmptyEntries);
+                if (s is BuffSkill buff && p.Length == 6 && p[0] == "skillbuff" && p[1] == s.Id.ToString(CultureInfo.InvariantCulture))
+                {
+                    buff.AttackDuration = P(row[2]);
+                    buff.BuffTime = P(row[3]);
+                    buff.Cooldown = P(row[6]);
+                    buff.BuffDuration = P(p[2]);
+                    buff.AttackBonus = P(p[3]);
+                    buff.DefenceBonus = P(p[4]);
+                    buff.MoveSpeedBonus = P(p[5]);
+                }
                 if (p.Length != 5 || p[0] != "skillrank" || p[1] != s.Id.ToString(CultureInfo.InvariantCulture)) continue;
                 int rank = int.Parse(p[2], CultureInfo.InvariantCulture) - 1;
                 Require(rank >= 0 && rank < 5, "기존 스킬 랭크 범위가 잘못되었습니다.");
@@ -83,8 +104,9 @@ namespace EverWind.SkillEditing
             Require(data != null && data.Draft != null && !EditorUtility.IsPersistent(data.Draft), "편집할 스킬을 준비하세요.");
             Require(data.Catalog != null && EditorUtility.IsPersistent(data.Catalog) && !EditorUtility.IsDirty(data.Catalog), "저장된 GameplayCatalog를 지정하세요.");
             var s = data.Draft;
-            Require(s is SingleTargetSkill || s is RangedSkill || data.Source != null && s.GetType() == typeof(SkillDefinition), "단일 / RO 스킬을 선택하세요. 버프는 아직 저장·등록하지 않습니다.");
-            Require(Enum.IsDefined(typeof(SkillKind), s.Kind) && s.Kind != SkillKind.Buff, "버프 스킬은 작성 틀만 제공하며 실제 저장·등록은 보류합니다.");
+            var buff = s as BuffSkill;
+            Require(s is SingleTargetSkill || s is RangedSkill || buff != null || data.Source != null && s.GetType() == typeof(SkillDefinition), "단일, RO 또는 버프 스킬을 선택하세요.");
+            Require(Enum.IsDefined(typeof(SkillKind), s.Kind) && (s.Kind == SkillKind.Buff) == (buff != null), "SO의 스킬 종류를 확인하세요.");
             Require(!(s is SingleTargetSkill) || s.Kind == SkillKind.SingleTarget, "단일 대상 SO의 종류를 변경할 수 없습니다.");
             Require(!(s is RangedSkill) || s.Kind == SkillKind.Ranged, "RO SO의 종류를 변경할 수 없습니다.");
             Require(s.AnimationSlot >= 1 && s.AnimationSlot <= 5, "애니메이션 슬롯은 1~5입니다.");
@@ -96,14 +118,30 @@ namespace EverWind.SkillEditing
             Require(EntityContentFile.Finite(data.DamageRatio) && (data.DamageRatio == -1 || data.DamageRatio >= 0), "피해 배율은 -1 또는 0 이상이어야 합니다.");
             if (s.UsesRO && !(s is RangedSkill)) Require(s.RangeDetector != null && EditorUtility.IsPersistent(s.RangeDetector), "기존 범위 스킬의 탐지 프리팹을 지정하세요.");
             Require(s.Animation != null && EditorUtility.IsPersistent(s.Animation) && s.Animation.isHumanMotion, "유니티짱에 적용할 Humanoid 애니메이션을 넣으세요.");
-            Require(s.AttackTimes != null && s.AttackTimes.Length > 0 && s.AttackTimes.Length <= 64, "공격 타이밍은 1~64개가 필요합니다.");
-            float previous = -1;
-            foreach (float t in s.AttackTimes) { Require(EntityContentFile.Finite(t) && t >= 0 && t <= s.AttackDuration && t > previous, "공격 타이밍은 재생 시간 안에서 오름차순이며 중복이 없어야 합니다."); previous = t; }
-            Time(s.CastEffectTime); Time(s.EffectDelay);
+            if (buff != null)
+            {
+                Time(buff.BuffTime);
+                EntityContentFile.Positive(buff.BuffDuration, "버프 지속 시간");
+                Require(EntityContentFile.Finite(buff.BuffTime + buff.BuffDuration), "버프 종료 시각이 유효해야 합니다.");
+                Nonnegative(buff.AttackBonus, "공격력 증가량");
+                Nonnegative(buff.DefenceBonus, "방어력 증가량");
+                Nonnegative(buff.MoveSpeedBonus, "이동 속도 증가량");
+                Require(buff.AttackBonus > 0 || buff.DefenceBonus > 0 || buff.MoveSpeedBonus > 0, "올릴 스탯을 하나 이상 설정하세요.");
+                if (buff.CastEffect != null) Require(buff.CastEffect.GetComponentInChildren<ParticleSystem>(true) != null, "시전 파티클에 ParticleSystem이 필요합니다.");
+            }
+            else
+            {
+                Require(s.AttackTimes != null && s.AttackTimes.Length > 0 && s.AttackTimes.Length <= 64, "공격 타이밍은 1~64개가 필요합니다.");
+                float previous = -1;
+                foreach (float t in s.AttackTimes) { Require(EntityContentFile.Finite(t) && t >= 0 && t <= s.AttackDuration && t > previous, "공격 타이밍은 재생 시간 안에서 오름차순이며 중복이 없어야 합니다."); previous = t; }
+                Time(s.CastEffectTime); Time(s.EffectDelay);
+                Vector(s.SwingEffectOffset); Vector(s.SwingEffectRotation);
+                Scale(s.SwingEffectScale);
+                ValidateParticle(s.SwingEffect, "스킬 파티클");
+            }
             Vector(s.CastEffectOffset); Vector(s.CastEffectRotation);
-            Vector(s.SwingEffectOffset); Vector(s.SwingEffectRotation);
-            foreach (var effect in new[] { s.CastEffect, s.SwingEffect, (s as RangedSkill)?.ROModel })
-                if (effect != null) Require(EditorUtility.IsPersistent(effect) && PrefabUtility.IsPartOfPrefabAsset(effect) && effect.GetComponentsInChildren<MonoBehaviour>(true).Length == 0, "효과/RO 모델은 게임플레이 스크립트가 없는 Project 프리팹을 사용하세요.");
+            Scale(s.CastEffectScale);
+            ValidateParticle(s.CastEffect, "시전 파티클");
             Require(data.Multipliers?.Length == 5 && data.Cooldowns?.Length == 5, "랭크별 배율과 쿨타임 5개가 필요합니다.");
             for (int i = 0; i < 5; ++i) { EntityContentFile.Positive(data.Multipliers[i], "랭크 배율"); Nonnegative(data.Cooldowns[i], "랭크 쿨타임"); }
             var content = EntityContentFile.Read();
@@ -116,7 +154,7 @@ namespace EverWind.SkillEditing
             if (data.Source != null) Require(AssetDatabase.LoadMainAssetAtPath(data.Path) == data.Source && !AssetDatabase.IsSubAsset(data.Source), "독립된 스킬 SO 에셋을 선택하세요.");
             var settings = AddressableAssetSettingsDefaultObject.Settings;
             Require(settings != null && settings.DefaultGroup != null && !EditorUtility.IsDirty(settings.DefaultGroup), "저장된 Addressables 기본 그룹이 필요합니다.");
-            if (s is BuffSkill) Require(s.Reach == 0 && s.Damage == 0, "버프 자리표시자의 사거리와 대미지는 0이어야 합니다.");
+            if (buff != null) Require(!content.Rows("monster").Any(p => int.Parse(p[9], CultureInfo.InvariantCulture) == s.Id), "몬스터 공격에는 버프 스킬을 지정할 수 없습니다.");
             if (s is RangedSkill r)
             {
                 Require((r.SpawnPoint == ROSpawnPoint.Target || r.SpawnPoint == ROSpawnPoint.Caster) && r.RequiresTarget == r.NeedsTarget, "RO는 몬스터 또는 플레이어 기준으로 생성하며 생성 후 이동을 따라가지 않습니다.");
@@ -124,7 +162,6 @@ namespace EverWind.SkillEditing
                 Require(Enum.IsDefined(typeof(ROSpawnPoint), r.SpawnPoint), "RO 생성 위치를 선택하세요.");
                 Time(r.SpawnTime); Require(r.SpawnTime <= s.AttackTimes[0], "RO는 첫 타격 이전에 생성되어야 합니다.");
                 Vector(r.Offset);
-                Vector(r.ROModelOffset); Vector(r.ROModelRotation);
                 EntityContentFile.Positive(r.ServerRadius, "서버 검증 반경");
                 Require(r.DetectionShapes != null && r.DetectionShapes.Length > 0, "RO 탐지 형태를 하나 이상 추가하세요.");
                 foreach (var shape in r.DetectionShapes)
@@ -139,15 +176,36 @@ namespace EverWind.SkillEditing
             void Time(float t) { Require(EntityContentFile.Finite(t) && t >= 0 && t <= s.AttackDuration, "이펙트/생성 시각은 재생 시간 안에 있어야 합니다."); }
         }
 
+        static void ValidateParticle(GameObject prefab, string field)
+        {
+            if (prefab == null) return;
+            Require(EditorUtility.IsPersistent(prefab) && PrefabUtility.IsPartOfPrefabAsset(prefab) && prefab.transform.parent == null, field + ": Project의 파티클 프리팹 루트를 지정하세요.");
+            Require(prefab.GetComponentsInChildren<MonoBehaviour>(true).Length == 0, field + ": 게임플레이 스크립트가 없는 파티클 프리팹을 사용하세요.");
+        }
+
+        static void Scale(Vector3 v)
+        {
+            Vector(v);
+            Require(v.x > 0 && v.y > 0 && v.z > 0, "파티클 스케일 XYZ는 모두 0보다 커야 합니다.");
+        }
         static void Vector(Vector3 v) => Require(EntityContentFile.Finite(v.x) && EntityContentFile.Finite(v.y) && EntityContentFile.Finite(v.z), "벡터에 NaN/Infinity를 사용할 수 없습니다.");
 
         public static string Compose(SkillEditorData data, EntityContentFile content)
         {
             var s = data.Draft;
             var r = s as RangedSkill;
-            var rows = new List<string> { string.Join(" ", "skill", s.Id, F(s.AttackDuration), F(s.AttackTimes[0]), F(s.Reach), F(s.Damage), F(s.Cooldown), F(data.Knockback), F(data.DamageRatio), F(r != null ? r.ServerRadius : data.LegacyAreaRadius), (int)s.Kind, s.NeedsTarget ? 1 : 0) };
-            for (int i = 0; i < s.AttackTimes.Length; ++i) rows.Add($"skillhit {s.Id} {i} {F(s.AttackTimes[i])}");
-            if (r != null) rows.Add($"skillro {s.Id} {F(r.ServerRadius)} {F(r.SpawnTime)} 0");
+            var rows = new List<string>();
+            if (s is BuffSkill buff)
+            {
+                rows.Add($"skill {s.Id} {F(s.AttackDuration)} {F(buff.BuffTime)} 0 0 {F(s.Cooldown)} 0 -1 0 {(int)SkillKind.Buff} 0");
+                rows.Add($"skillbuff {s.Id} {F(buff.BuffDuration)} {F(buff.AttackBonus)} {F(buff.DefenceBonus)} {F(buff.MoveSpeedBonus)}");
+            }
+            else
+            {
+                rows.Add(string.Join(" ", "skill", s.Id, F(s.AttackDuration), F(s.AttackTimes[0]), F(s.Reach), F(s.Damage), F(s.Cooldown), F(data.Knockback), F(data.DamageRatio), F(r != null ? r.ServerRadius : data.LegacyAreaRadius), (int)s.Kind, s.NeedsTarget ? 1 : 0));
+                for (int i = 0; i < s.AttackTimes.Length; ++i) rows.Add($"skillhit {s.Id} {i} {F(s.AttackTimes[i])}");
+                if (r != null) rows.Add($"skillro {s.Id} {F(r.ServerRadius)} {F(r.SpawnTime)} 0");
+            }
             for (int i = 0; i < 5; ++i) rows.Add($"skillrank {s.Id} {i + 1} {F(data.Multipliers[i])} {F(data.Cooldowns[i])}");
             return content.Upsert("skill", s.Id, rows, data.Source != null);
         }
@@ -221,21 +279,12 @@ namespace EverWind.SkillEditing
 
         public static GameObject BuildRO(RangedSkill skill, Scene scene)
         {
-            var root = new GameObject("Skill" + skill.Id + "RO"); SceneManager.MoveGameObjectToScene(root, scene);
+            var root = new GameObject(SkillEditorData.ROName(skill.Id)); SceneManager.MoveGameObjectToScene(root, scene);
             try
             {
-                if (skill.ROModel != null)
-                {
-                    Require(skill.ROModel.GetComponentsInChildren<MonoBehaviour>(true).Length == 0, "RO 외형에는 스크립트를 포함할 수 없습니다.");
-                    var visual = (GameObject)PrefabUtility.InstantiatePrefab(skill.ROModel, scene);
-                    visual.transform.SetParent(root.transform, false);
-                    visual.transform.localPosition = skill.ROModelOffset;
-                    visual.transform.localRotation = Quaternion.Euler(skill.ROModelRotation);
-                    foreach (var collider in visual.GetComponentsInChildren<Collider>(true)) collider.enabled = false;
-                    foreach (var animator in visual.GetComponentsInChildren<Animator>(true)) { animator.applyRootMotion = false; animator.fireEvents = false; }
-                }
                 var detector = root.AddComponent<SkillRangeDetector>();
                 detector.Shapes = (SkillRangeDetector.Shape[])(skill.DetectionShapes ?? Array.Empty<SkillRangeDetector.Shape>()).Clone();
+                if (skill.RangeDetector != null) detector.TargetLayers = skill.RangeDetector.TargetLayers;
                 return root;
             }
             catch { Object.DestroyImmediate(root); throw; }

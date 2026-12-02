@@ -269,6 +269,17 @@ A-28. 프로필·쿨타임·정면 미리보기와 검증 한계 — 2026-11-25 
 인벤토리 왼쪽은 RawImage와 투명 ARGB32/깊이 버퍼 RenderTexture, 메인 카메라가 직접 참조하는 정면 전용 카메라로 표시한다. PlayEvents 패널 이벤트로 켜고 닫기/연결 해제/컴포넌트 비활성화 시 끈다. 카메라 부모 이동 뒤 플레이어 정면 위치를 확정하며 실제 모델/포즈를 렌더링한다. 퀘스트창은 비모달로 이동을 허용하고 Esc 닫기가 행동 취소로 이어지지 않게 했다.
 이번 회차의 패킷43종/비UI28개/UI27+스냅샷14/표정·쿨타임10/전투40/미리보기·회전7개 검사는 각기 다른 단계의 결과다. 반복 실행 횟수를 더해 서로 독립적인 전체 시나리오 수로 만들지 않는다. 채집은 원본 포즈60개와 갱신한 Addressables 번들의 ActionStarted~Gather60개~ActionEnded/Success 경로를 별도 검증했다. 서버 Debug 빌드와 Unity 컴파일은 성공했지만 실제 서버 접속·다중 전투·전체 퀘스트/제작 왕복은 미검증이다. 이 기록 요청에서는 게임/서버 빌드나 실행을 다시 수행하지 않는다.
 
+A-29. UI 관리·사전 배치·성장창·무기 배치 — 2026-11-27 현행
+[현행 합의/구현]
+인게임 UI는 EnemyHpUIManager, DisplayUIManager, PopupUIManager로 관리한다. 게임 기능이 PlayEvents를 직접 발생시키고 UI끼리는 하이어라키의 직접 참조를 사용한다. InGameUIBridge/InGameUIController와 기존 UIEffectPresenter는 제거된 상태다. UI용 상태 자료구조는 표시용 스냅샷과 명령 인자로 사용한다.
+몬스터 HP 대상은 전투 진입과 스킬 버튼 입력 시 기존 탐지 결과의 정렬 순서로 최대10개를 할당한다. 렌더링 시점의 위치 전달을 유지한다. 최종 HP 바10개는 InGameUI.prefab/WorldLabels/HpBarPool 아래 비활성 상태로 사전 배치하며, Awake에서 HP 바를 생성하던 경로는 제거했다.
+서버 송수신·초기화 컴포넌트는 코드로 연결하고 그 외 고정 구성은 프리팹에 저장한다. 내 플레이어/다른 플레이어 실행 루트는 LocalPlayer.prefab/OtherPlayer.prefab이며 다른 플레이어의 옷 색상을 구분한다. 엔티티·스킬 편집기의 실행 루트와 Profile 참조 연결도 조정했다.
+스탯3행·전사 스킬5슬롯을 한 성장 팝업으로 제공한다. K와 상단 투구 아이콘으로 열며 Apply 전 임시 배분을 X로 취소한다. GrowthRow는 ButtonSlot/Slot/UIControlButton을 상속하고 ±/적용은 GrowthControlButton을 사용한다. 분노·대파괴는 현재 실행 정의가 없어 준비 중으로 표시한다.
+InGameUIBuilder 및 구 레이아웃/튜토리얼/미리보기 설치 도구는 제거했다. UI의 배치·컴포넌트·직접 참조는 저장된 InGameUI.prefab과 InGame 씬이 기준이다. InGameUIPortraitAssets도 삭제했으며 기존 이미지 자산은 사용한다. MinimapBaker는 지도 이미지/데이터 갱신을 담당하고 UI 배치 재설정을 제거했다.
+WeaponLocate를 MoonSword 무기 프리팹에 부착하고 PlayerVisual 및 두 실행 루트에 무기를 사전 연결했다. 비전투는 Spine1 기준 등, 전투는 오른손 기준이며 각 위치·회전 오프셋과 ModelScale을 저장한다. AlivePresentation.Tick에서 상태를 전달하고 부모가 같으면 즉시 반환한다. 최종 검 크기는 직전 조정 크기의1.5배인 로컬 스케일0.6이며 손잡이가 머리·어깨 방향, 칼날이 아래로 향하도록 등 배치를 조정했다.
+[검증 한계]
+당시 UI Play Mode32개 검사·성장창 회귀 및 프리팹 참조 검사 통과 결과가 있다. 무기는 양 역할 참조와 편집 모드 미리보기의 부모 전환·이미지 확인을 수행했다. 이번 기록에서 실행 검사를 재수행하지 않았다. 실제 서버에서 양 플레이어가 전투 전환하는 통합 플레이, 장비 아이템 교체 연동, 무기 변경 후 Addressables 재빌드와 번들 실행, 모델 재생성 후 무기 보존은 미확인이다. 상세 변경과 실패·수정은 AB에 기록한다.
+
 B. 대화로 발전시킨 기획과 이론
 ======================================================================
 
@@ -9601,5 +9612,91 @@ AA-10. 토큰 실제 계측과 새 내용 기준점
   "usage_completeness": "partial across all project history; current-thread records deduplicated by response_id. 기록 작업의 일부 응답은 포함되며 명시한 응답 뒤 기록/최종 답변은 다음 계측 대상으로 남김. 비용 추정 없음.",
   "coverage": "최신 Z 이후 최종 구현 관련 공개 요구/결정/사용자 정정/실패/검증/한계. A 현행 갱신, 과거 회차 보존. 단순 Q&A/미구현 제안/스타일·경로 수정은 독립 성과에서 제외.",
   "pending": "사용자 에디터 재검증, 실제 서버 접속·전체 전투/제작/퀘스트/다중 접속 회귀, UI 효과 자산 배치, 맵 전환/장시간 수명 검증, 강한 결합 별도 설계, Buff/전체 기준 데이터 수신 정책, 과거 미계측 공백 보충."
+}
+[[PORTFOLIO_CHECKPOINT END]]
+
+======================================================================
+AB. UI 관리자 분리·실행 루트 사전 설정·성장 팝업·빌더 제거·무기 부착
+기록일: 2026-11-27 / 시간 기준 UTC+09:00
+======================================================================
+
+AB-1. 기록 범위와 근거
+직전 AA 체크포인트 이후 현재 채팅의 구현 요구부터 이번 “누적기록” 요청까지를 보충한다. 직전 내용 기준 채팅은 01a21108-7416-7663-b058-4b0f92d130b4, 이번 채팅은 01a2181b-fbe1-7a21-9c1e-b502cfd30819이다. 이전에 기록된 패킷 개편·원본 채집 애니메이션 검증은 중복 성과로 합치지 않는다. 공개 대화, 남아 있는 코드·씬·프리팹 및 당시 도구 결과를 근거로 작성한다. 이번 기록 시점에는 프로젝트 Temp 폴더가 없어 과거 임시 검사·캡처를 현재 실행 가능한 산출물로 보장하지 않는다. 코드 스타일과 폴더 경로 정리 자체는 별도 성과에서 제외한다. 질의응답과 에디터 도구 목록 보고는 구현 성과에서 제외하고 실제 도구 삭제만 관련 변경으로 기록한다.
+
+AB-2. 사용자 요구와 UI 관리 책임의 재배치
+사용자는 UI 관리 스크립트를 몬스터 HP 바, 화면 고정 HUD, 팝업의3개로 분리하도록 요청했다. 각 관리자는 PlayEvents를 받고 UI 간 정보 전달은 하이어라키상 직접 참조를 사용하도록 했다. UI 간 매 프레임 교환이 있으면 보고하도록 명시했다.
+초기 제안의 전투 중0.1초 간격 주변 재탐색에 대해 사용자는 스킬 버튼을 누를 때마다 탐지하도록 정정했다. HP 바 위치는 부드럽게 보이도록 매 렌더링 시점 전달을 유지하도록 확정했다. 별도의 UI 대상 탐지를 중복 수행하는 대신 기존 정렬된 탐지 결과를 HP 표시에서 사용하며 최대10개만 할당하도록 했다.
+최종 구현은 EnemyHpUIManager/DisplayUIManager/PopupUIManager이다. PlayEvents의 UI 자료구조는 상태 표시와 입력 명령을 전달하는 값으로 사용한다. 사용자가 게임 기능에서 직접 PlayEvents를 발생시키기를 원해 중간 InGameUIBridge를 제거하고 gameplay 쪽에서 UI 상태와 명령을 직접 연결했다. 기존 InGameUIController/UIEffectPresenter도 제거한 현재 상태를 확인했다. 단순 명칭 설명은 별도 성과로 기록하지 않는다.
+HP 대상 목록은 정렬된 결과의 앞10개를 사용하고 사망·제거·맵 초기화 때 반납한다. 10개 초과 대상 때문에 추가 바를 생성하지 않는다. 최종 구조에서는 EnemyHpUIManager.Bars의 Root/Fill 직접 참조와 HpPool에 미리 배치한10개 오브젝트를 사용한다. 피해 숫자는 이벤트 때 DamagePrefab에서 생성한다. 목록형 인벤토리·제작·퀘스트 행도 데이터에 따라 기존 Slot 프리팹에서 생성하는 경로가 남아 있다.
+관련 파일은 Core/Events/PlayEvents.UI.cs, Player/Actions/PlayerActionController.cs, World/GameplayIntegration.cs, UI/InGame의 세 관리자와 Slot/UIControlButton/UIListPanel 및 각 목록 UI, InGameUI.prefab이다. 파일 경로는 모두 Assets/Scripts 아래다.
+
+AB-3. 사용하지 않는 자산 제거와 보존 조건
+사용자는 현재 게임에 영향을 주지 않는 옛 스크립트·SO·프리팹 제거를 요청했고 패키지로 설치된 자료는 보존하도록 했다. MoonSword1, Tree, 구 UI 프리팹도 후속 지시로 보존하도록 정정했다. 현재 작업 트리에는 Assets/unactive의 옛 UI 스크립트 제거 및 InGameUIBridge/InGameUIController/UIEffectPresenter 제거가 반영돼 있다. 구 UI 프리팹과 기존 MoonSword를 후속 구현에서 재사용했다.
+이번 기록은 삭제 전 전체 의존성 목록을 새로 재현하지 않았다. 따라서 모든 삭제 파일이 모든 개발 도구와 미래 사용 경로에서도 불필요했다는 보증이나 삭제 개수의 추정은 남기지 않는다. 패키지 유지와 사용자 지정 보존 항목을 우선한 결정으로 기록한다.
+
+AB-4. 로컬·다른 플레이어 실행 루트와 사전 컴포넌트
+사용자는 서버·초기화 관련 컴포넌트를 코드에서 설정하고 나머지는 프리팹에서 미리 설정하기를 원했다. 내 플레이어와 다른 플레이어의 실행 경로가 달라 전용 프리팹2개를 만드는 방식을 승인했고 다른 플레이어의 머리띠나 옷 색상 구분을 요청했다.
+LocalPlayer.prefab/OtherPlayer.prefab을 실행 루트로 사용한다. 로컬에는 입력·이동 구성, 다른 플레이어에는 원격 표현 구성을 저장하며 서버 송수신기는 기존 초기화 경로에서 연결한다. 다른 플레이어의 옷을 파란 계열로 구분하고 손 피부색 보존을 위해 호환 외형/메시 처리를 적용했다. 몬스터·채집물·벽·구역·설치물·경계 실행 루트도 현재 RuntimePrefabs 자산으로 구성돼 있다.
+WorldLoader/ContainerInMap은 등록된 실행 루트를 생성하고 비활성 상태에서 필요한 참조를 연결한 뒤 활성화한다. 엔티티 편집기의 새 생성·기존 수정 경로는 두 플레이어 실행 루트의 Visual을 갱신하도록 연결했고 호환 가능한 외형 차이 보존·fingerprint·실패 복구 대상을 포함했다. 기존 Skill Editor/SkillPreview도 등록된 플레이어 Profile과 Local Visual을 참조하도록 조정했다. SkillEditorWindow의 프로젝트 변경 시 미리보기 해제 경로도 정리했다.
+변경 관련 파일은 World/WorldLoader.cs, 등록 Container 코드, GamePlayEdit/RuntimePrefabs/*.prefab, GamePlayEdit/Editor/Entities/EntityEditorGenerate.cs 및 EntityPreview.cs, Editor/Skills/SkillEditorWindow.cs·SkillPreview.cs, Tests/Editor/RuntimePrefabChecks.cs·EditorRuntimeLinkChecks.cs 등이다. 당시 편집기·런타임 연결22개 검사 통과 결과가 있다. 이번 기록에서는 재실행하지 않았다.
+
+AB-5. 스탯·전사 스킬 통합 팝업과 생성형 이미지
+사용자는 스탯과 스킬을 하나의 팝업 페이지로 만들고 우측 상단 T_2_head_gladiator_ 아이콘과 K키로 열도록 요청했다. 스탯은 이름·빼기·숫자·더하기 형태, 하단 우측 적용, 상단 우측 X로 구성하고 적용 전 닫으면 임시 배분을 취소하도록 했다. 기존 프로젝트 UI를 그래픽 기준으로 전체 컨셉 이미지를 먼저 생성하고 슬롯 단위로 적용하는 순서를 지정했다.
+생성한 시안을 사용자가 승인한 뒤 스킬 슬롯을5개로 확정했다. 이름은 베기/강타/윈드밀/분노/대파괴이다. 승인 시안의 어두운 프레임·초록 강조·노란 포인트 표기를 사용했고 스킬 아이콘5종과 슬롯/선택/증감/적용 이미지를 만들었다. 최종 그래픽은 Assets/UIImage/IngameUI/Warrior 아래 자산으로 사용한다. 팝업 배경은 생성 이미지 절단 과정의 불필요한 흔적을 수정하며 기존 inventorypanel 스프라이트를 사용했다. TMP는 NotoSansKR SDF와 프로젝트의 한글 설정을 사용한다.
+성장창은 공격력·방어력·이동속도3행과 스킬5행을 표시한다. GrowthPopup은 포인트 임시 배분, 표시, 적용·취소를 담당한다. X와 팝업 비활성화로 draft를 버리며 적용 때 기존 UpgradeStat/UpgradeSkill 명령을 보낸다. 서버 상태의 Ready 또는 포인트 예산이 바뀌면 draft를 초기화한다. 이동속도 증가 계산과 최대 랭크5, 개발용 미등록 스킬 예약 포인트 규칙을 기존 성장 규칙에 맞췄다. 현재 실행 가능한 스킬 정의는1~3이며4~5는 준비 중으로 표시해 투자를 막는다. 새 전투 스킬 정의를 임의로 만들지 않았다.
+사용자가 저장 작업 유실을 알린 뒤 저장된 자산과 UI 연결을 복구하고 다시 확인했다. 이후 기존 Slot/button 구조 사용을 요청해 GrowthRow를 ButtonSlot -> Slot -> UIControlButton 상속으로 바꾸고 NameText/CountText/ItemImage/툴팁을 재사용했다. 새 GrowthControlButton은 UIControlButton을 상속해 ±와 적용 동작을 처리한다. 닫기는 기존 UIControlButton으로 연결한다. 동작 컴포넌트와 Popup/Growth/Row 직접 참조는 프리팹에 미리 저장한다.
+관련 파일은 UI/InGame/GrowthPopup.cs·GrowthRow.cs·GrowthControlButton.cs·PopupUIManager.cs, Prefabs/GrowthStatRow.prefab·WarriorSkillSlot.prefab·InGameUI.prefab, PlayEvents.UI.cs, GameplayIntegration.cs, Warrior 이미지 자산이다. 당시 상속과 참조,5개 이름/아이콘, 선택 표시, 열기, X취소, 마이너스 환불, 적용 명령, 미등록 스킬 잠금, 서버 예산 변경 검사를 통과했다. 실제 서버 DB 저장까지 검증한 결과는 아니다.
+
+AB-6. UI 빌더 제거와 저장 자산 기준으로 전환
+사용자는 InGameUIBuilder에 코드로 지정하는 UI 배치가 너무 많다고 지적했고 최종적으로 빌더가 없는 구성을 요청했다. 확인 당시 InGameUIBuilder는 없어진 ConfigureGrowth 호출로 컴파일 오류가 있었다. 기존 HUD·팝업의 배치와 참조가 프리팹에 저장돼 있는지 확인한 뒤 빌더를 제거했다.
+InGameUIBuilder, InGameUILegacyLayout, InGameUICharacterPreviewSetup, TutorialTextUISetup 및 각 meta를 제거했다. 프리팹의 프로필 이미지와 성장창, 장비 RawImage, 씬의 미리보기 카메라·튜토리얼 연결을 검증했다. 고정 HP 풀10개도 EnemyHp.prefab 인스턴스로 사전 저장해 Awake의 Instantiate와 Fill 이름 검색을 없앴다. UIListPanel의 데이터별 행 생성과 피해 숫자 생성은 기존 경로로 동작한다.
+MinimapBaker는 재생성 때 Map/Image/Player 이름을 찾아 UI 크기·순서·레이아웃을 덮어쓰던 Configure 경로를 제거했다. 지도 이미지·Maps 데이터·초기 이미지 텍스처를 저장하는 역할을 유지한다. 사용자 후속 요청으로 미사용 InGameUIPortraitAssets.cs/meta도 삭제했다. 이미 생성한 Normal/Hit/Success/Hurt/CooldownCircle 이미지 자산은 프리팹에서 계속 사용한다.
+당시 컴파일 성공, 누락 스크립트0, 실제 InGame 인스턴스/프리팹의 HP10개·스킬5개·스탯3개·장비 미리보기·튜토리얼·EventSystem1개 참조 검사를 통과했다. UI 테스트 하네스32개와 성장창 검사를 함께 통과했고 InGame 씬을 다시 열어 미저장 변경이 없는 것을 확인했다. 저장 전후 비교에서 기존 프리팹 블록 변경은 HP 관리자와 HP 풀 계층으로 확인됐다. 검사 수32와 성장창의 세부 검사를 합쳐 새로운 독립 테스트 총수를 추정하지 않는다.
+
+AB-7. WeaponLocate와 MoonSword 등/손 부착
+사용자는 여러 무기로 확장 가능한 WeaponLocate.cs를 무기 모델에 붙이고 로컬·다른 플레이어의 비전투/전투 위치를 지정하도록 요청했다. 몸통·손 같은 모델 오브젝트를 기준으로 오프셋을 지정하고 AI가 초기 오프셋을 맞추도록 했다. 첫 무기는 보존한 MoonSword를 사용했다.
+WeaponLocate는 Back/Hand Transform 직접 참조, BackPosition/BackEuler, HandPosition/HandEuler, ModelScale을 가진다. Apply(bool combat)는 현재 모드의 기준점을 선택하고 부모가 달라질 때 SetParent(false) 및 local position/rotation/scale을 적용한다. AlivePresentation은 초기화 때 Animator 아래의 WeaponLocate들을 캐시하고 Tick에서 actor.Mode==Combat을 전달한다. 무기별 Update나 뼈대 이름 검색을 실행 중 추가하지 않았다. 다만 기존 presentation Tick마다 모드 전달 함수는 호출되며, 기준 부모가 같으면 즉시 반환한다. 뼈대 애니메이션을 통한 위치 추종은 Transform 부모 계층이 담당한다.
+GamePlayEdit/Items/Visuals/Equipment/MoonSword 1.prefab에 컴포넌트를 사전 부착하고 Characters/Player/PlayerVisual.prefab, RuntimePrefabs/LocalPlayer.prefab·OtherPlayer.prefab에 각각 하나의 무기를 저장했다. Back은 Bip001 Spine1, Hand는 Bip001 R Hand를 연결했다. 몸통/손의 축과 스케일이 달라 편집 시 모델 좌표를 bone 좌표로 변환한 값을 저장했다. 초기 scale0.4에서 사용자 “기존의1.5배” 요청으로0.6으로 변경했다. 등 손잡이는 머리·어깨 방향, 칼날은 아래 방향이며 등 뒤 대각선 배치로 조정했다. 현재는 두 플레이어에 MoonSword를 사전 제공하는 표현 구현이며 인벤토리 장비 ID에 따른 무기 교체 기능을 추가한 것은 아니다.
+초기 편집 모드 검증에서 Prefab 인스턴스 자식의 부모 변경 제한으로 SetParent 오류와 parent 검사가 실패했다. 저장 설정은 local transform을 직접 지정하도록 수정하고, 전환 미리보기 검증용 복제본은 완전히 Unpack한 뒤 검사했다. 양 역할에 무기1개와 손/등 참조가 있는지 검사하고 부모 전환 성공을 확인했다. 후면/손 배치 미리보기 이미지를 렌더링해 방향과 크기를 확인했다. 최종1.5배 변경 후 참조/전환 검사를 다시 통과했다.
+제한을 명확히 한다. 이 전환 검사는 편집 모드의 임시 복제본 미리보기 검사였다. 실제 서버의 Combat 전환, 양 클라이언트 동시 접속, 공격 애니메이션 전체에서 손잡이 접촉·몸/머리카락 관통, 죽음·재접속·맵 전환은 새로 실측하지 않았다. 최종 답변의 “전투 시 손으로 전환 확인”은 이 검사 범위로 해석한다. 최초 편집 모드 오류 로그가 콘솔에 남은 상태였고 마지막 컴파일 실패 플래그는 false였다. 마지막 콘솔 오류0이라고 기록하지 않는다. 이번 무기 변경 후 Addressables 번들 재생성·packed 실행과 엔티티 모델 재생성 후 무기 유지도 미확인이다.
+
+AB-8. 사용자와 AI 역할·선택 이유·남은 과제
+사용자는 관리자3종 책임, 탐지 시점, 매 렌더링 위치 동기화,10개 제한, 직접 이벤트 발행, 서버 초기화와 사전 컴포넌트 경계, 역할별 실행 루트, 성장창 상호작용, Slot/button 재사용, 빌더 제거, 무기 기준점과1.5배 크기·손잡이 방향을 결정했다. AI는 실제 호출·참조·하이어라키를 확인하고 기존 PlayEvents/Slot/프리팹/표현 파이프라인으로 구현했다. 생성 이미지를 실제 UI 자산으로 분할·적용하고 미리보기와 동작 검사로 저장 연결을 대조했다.
+선택 이유는 기존 구조 재사용과 Inspector에서 수정 가능한 사전 배치 확대다. Bridge 대신 게임 기능의 직접 발행을 사용하고, 고정 슬롯과 HP10개는 자산에 저장했다. 런타임 데이터의 수가 달라지는 목록에는 기존 프리팹 생성을 유지했다. 무기는 모델 뼈 직접 참조와 로컬 오프셋으로 다양한 무기별 배치값을 가질 수 있게 했다.
+후속 과제는 실제 서버 UI 적용·저장 왕복과 멀티플레이 회귀, 무기 Combat 전환/공격 동작/장비 교체/프리뷰 및 맵 수명 검증, 실행 콘텐츠 재빌드와 번들 검증, 엔티티 편집기에서 모델을 재생성할 때 무기 연결 보존 확인이다. 분노·대파괴 실행 정의는 별도 구현 대상이다. 이전 보류 과제인 전체 클라이언트 기준 데이터 수신 정책과 강한 결합 재설계는 이번 작업에 포함하지 않는다.
+
+AB-9. 실제 토큰 계측과 증분 기준
+로컬 세션에서 이번 채팅 ID와 공개 사용자 메시지를 대조하고 token_usage_record.payload.usage를 response_id별로 중복 제거해 합산했다. turn_token_usage와 thread_token_usage 누적 스냅샷은 합산하지 않았다. 실제 합계는 고유297개 응답, input_tokens=61648645, cached_input_tokens=60379264, cache_write_input_tokens=0, output_tokens=210844, reasoning_output_tokens=84322, total_tokens=61859489이다. input+output=total 관계를 확인했다. 캐시와 추론은 입력/출력의 부분량으로 총량에 중복 가산하지 않았다. 이번 수치는 해당 채팅에서 조회 가능한 기록의 합계다. AA의 다른 채팅 합계에 이어지는 무누락 증분 사용량으로 해석하지 않는다. 채팅 사이의 조회되지 않은 대화 구간은 미확인이고 비용은 추정하지 않는다.
+계측 경계는 resp_058fea487daed32f016b09805f367c87d0b1e40a152aab81b0 / 2026-11-27T13:06:39.168Z이다. 이번 기록 작업 일부 응답까지 포함하며 그 뒤의 작업과 최종 응답은 다음 집계 대상이다. 내용 기준은 이번 누적기록 요청 msg_01a21d1c-95bf-7372-8b74-8c289e4c3949 / 2026-11-27T13:05:42.335Z이다.
+
+[[PORTFOLIO_CHECKPOINT BEGIN]]
+{
+  "schema_version": 1,
+  "thread_id": "01a2181b-fbe1-7a21-9c1e-b502cfd30819",
+  "record_date": "2026-11-27",
+  "covered_user_message_id": "msg_01a21d1c-95bf-7372-8b74-8c289e4c3949",
+  "covered_user_timestamp_utc": "2026-11-27T13:05:42.335Z",
+  "covered_user_request": "누적기록",
+  "previous_content_checkpoint": "AA. 패킷 직접 분배·클라이언트 연결 규칙·인게임 UI·프로필/미리보기·전 공격 사거리·채집 원본 및 실제 번들 검증",
+  "content_checkpoint": "AB. UI 관리자 분리·실행 루트 사전 설정·성장 팝업·빌더 제거·무기 부착",
+  "implementation_status": "코드·프리팹·UI 이미지 반영. 당시 UI32개 및 성장창 검사, 편집기 연결22개 검사 결과. 무기 양 역할 참조/편집 모드 미리보기 검사 통과. 기록 시 실행 검사 재수행 없음.",
+  "previous_usage_checkpoint_response_id": "resp_04332e8d454eac13016b06d2589df087d09b7f25a1b7fdf624",
+  "previous_usage_checkpoint_timestamp_utc": "2026-11-25T12:20:12.980Z",
+  "usage_checkpoint_response_id": "resp_058fea487daed32f016b09805f367c87d0b1e40a152aab81b0",
+  "usage_checkpoint_timestamp_utc": "2026-11-27T13:06:39.168Z",
+  "usage_checkpoint_is_new": true,
+  "incremental_usage_scope": "이번 채팅에서 조회 가능한 token_usage_record의 response_id별 실제 usage 합계. 다른 채팅의 AA 이후 전체 공백은 미확인.",
+  "incremental_unique_response_count": 297,
+  "incremental_usage_sum": {
+    "input_tokens": 61648645,
+    "cached_input_tokens": 60379264,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 210844,
+    "reasoning_output_tokens": 84322,
+    "total_tokens": 61859489
+  },
+  "coverage": "직전 내용 기준점 이후 이번 공개 대화와 현재 파일에서 확인한 최종 구현. 단순 질의응답·스타일/경로 변경 제외. A-29 갱신, 기존 기록 보존.",
+  "usage_completeness": "partial across project history; no cost estimate; later recording responses and final reply excluded",
+  "pending": "실제 서버 UI 저장/멀티플레이 회귀, 무기 전투/공격/장비 교체·맵 수명, 무기 변경 후 번들 재빌드/검증, 엔티티 재생성 후 무기 보존, 스킬4/5 정의. Temp 검사 파일은 기록 시 부재."
 }
 [[PORTFOLIO_CHECKPOINT END]]

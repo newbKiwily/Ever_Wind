@@ -43,10 +43,10 @@ public abstract class AliveServerTransmitter : ServerTransmitter
         base.Receive(message);
     }
 
-    public void ConfigureVisual(ActionVisualProfile profile, Animator animator, System.Action<Vector3, ServerMessage> reportDamage = null, System.Action<int, Vector3> playSwing = null)
+    public void ConfigureVisual(ActionVisualProfile profile, Animator animator, System.Action<Vector3, ServerMessage> reportDamage = null)
     {
         Presentation?.Dispose();
-        Presentation = new AlivePresentation(this, profile, animator, reportDamage, playSwing);
+        Presentation = new AlivePresentation(this, profile, animator, reportDamage);
     }
 
     protected virtual void ApplyServerPosition(ServerMessage message)

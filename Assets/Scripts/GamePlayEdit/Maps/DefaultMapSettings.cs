@@ -12,15 +12,6 @@ namespace EverWind.MapEditing
         public static readonly Vector2 HeightSize = new Vector2(220, 220);
         public const float HeightStep = .5f;
 
-        // 맵별 스폰, 배치물, ID와 그 밖의 설정은 유지한다.
-        public static void ApplyTo(MapAuthoring map)
-        {
-            map.BoundaryCenter = Center;
-            map.Radius = Radius;
-            map.HeightOrigin = HeightOrigin;
-            map.HeightSize = HeightSize;
-            map.HeightStep = HeightStep;
-        }
     }
 }
 #endif

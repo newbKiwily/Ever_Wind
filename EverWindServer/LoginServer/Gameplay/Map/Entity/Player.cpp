@@ -1,5 +1,7 @@
 #include "Player.h"
 #include <algorithm>
+#include <cmath>
+#include <limits>
 namespace EverWind::Gameplay
 {
 Player::Player()
@@ -14,6 +16,7 @@ Player::Player()
 void Player::BindDefinitions(const GameDataHub &data)
 {
     skills.clear();
+    buffs.clear();
     quests.clear();
     tutorials.clear();
     // 정의 참조와 쿨다운을 보관하고 실제 습득 여부는 개인 성장 상태에서 확인한다.
@@ -141,6 +144,14 @@ void Player::BeginTutorial(double now)
         t->evidence = 0;
 
         t->startedAt = now;
+
+        bool skillSpent = std::any_of(growth.skillRanks.begin(), growth.skillRanks.end(), [](const auto &entry) { return entry.second > 1; });
+        bool statSpent = growth.attackRank > 1 || growth.defenceRank > 1 || growth.speedRank > 1;
+
+        if ((t->definition->eventKind == 5 && skillSpent) || (t->definition->eventKind == 6 && statSpent))
+        {
+            t->evidence = 1u << tutorial;
+        }
     }
 }
 }
@@ -169,7 +180,14 @@ int Player::AttackPower(const GameDataHub &data) const
         }
     }
 
-    return result;
+    double bonus = 0;
+
+    for (const auto &entry : buffs)
+    {
+        bonus += std::round(entry.second.stats.attack);
+    }
+
+    return static_cast<int>(std::min(result + bonus, static_cast<double>(std::numeric_limits<int>::max())));
 }
 
 int Player::DefencePower(const GameDataHub &data) const
@@ -184,7 +202,14 @@ int Player::DefencePower(const GameDataHub &data) const
         }
     }
 
-    return result;
+    double bonus = 0;
+
+    for (const auto &entry : buffs)
+    {
+        bonus += std::round(entry.second.stats.defence);
+    }
+
+    return static_cast<int>(std::min(result + bonus, static_cast<double>(std::numeric_limits<int>::max())));
 }
 }
 
@@ -192,7 +217,23 @@ namespace EverWind::Gameplay
 {
 float Player::MoveSpeed() const
 {
-    return baseStats.moveSpeed * (1 + std::min(GrowthRules::MaxSpeedBonus, (growth.speedRank - 1) * GrowthRules::SpeedPerRank));
+    double result = baseStats.moveSpeed * (1 + std::min(GrowthRules::MaxSpeedBonus, (growth.speedRank - 1) * GrowthRules::SpeedPerRank));
+
+    for (const auto &entry : buffs)
+    {
+        result += entry.second.stats.speed;
+    }
+
+    return static_cast<float>(std::min(result, static_cast<double>(std::numeric_limits<float>::max())));
+}
+
+float Player::SkillMultiplier(int definitionId, const GameDataHub &data) const
+{
+    const auto it = data.growth.skillRanks.find(definitionId);
+
+    int rank = growth.SkillRank(SkillSlot(definitionId));
+
+    return it != data.growth.skillRanks.end() && rank >= 1 && rank <= GrowthRules::MaxSkillRank ? it->second[rank - 1].multiplier : 1;
 }
 
 Skill Player::EffectiveSkill(int definitionId, const GameDataHub &data) const
@@ -203,13 +244,19 @@ Skill Player::EffectiveSkill(int definitionId, const GameDataHub &data) const
 
     const auto it = data.growth.skillRanks.find(definitionId);
 
-    int rank = growth.SkillRank(definitionId);
+    int rank = growth.SkillRank(SkillSlot(definitionId));
 
     if (it != data.growth.skillRanks.end() && rank >= 1 && rank <= GrowthRules::MaxSkillRank)
     {
         const auto &definition = it->second[rank - 1];
 
-        if (result.ratio < 0)
+        if (result.kind == SkillKind::Buff)
+        {
+            result.buffStats.attack *= definition.multiplier;
+            result.buffStats.defence *= definition.multiplier;
+            result.buffStats.speed *= definition.multiplier;
+        }
+        else if (result.ratio < 0)
         {
             result.damage *= definition.multiplier;
         }
@@ -222,5 +269,28 @@ Skill Player::EffectiveSkill(int definitionId, const GameDataHub &data) const
     }
 
     return result;
+}
+}
+
+namespace EverWind::Gameplay
+{
+int Player::SkillId(int slot) const
+{
+    static constexpr int mage[] = {6, 7, 8, 13, 9};
+
+    return slot >= 1 && slot <= 5 ? (characterClass == 2 ? mage[slot - 1] : slot) : 0;
+}
+
+int Player::SkillSlot(int definitionId) const
+{
+    for (int slot = 1; slot <= 5; ++slot)
+    {
+        if (SkillId(slot) == definitionId)
+        {
+            return slot;
+        }
+    }
+
+    return 0;
 }
 }

@@ -2,10 +2,18 @@ namespace EverWind.Gameplay
 {
 public sealed class BuffSkill : SkillDefinition
 {
-    public override bool CanExecute => false;
-    void OnEnable() { Kind = SkillKind.Buff; Reach = 0; Damage = 0; RequiresTarget = false; }
+    public float BuffDuration = 10;
+    public float BuffTime = .5f;
+    public float AttackBonus, DefenceBonus, MoveSpeedBonus;
 
-    // 스탯 구조 확정 후 버프 적용·지속 시간·중첩·해제를 구현한다.
-    // 그 전에는 사용을 차단하고 실제 스킬 슬롯에 등록하지 않는다.
+    public override bool CanExecute => true;
+
+    void OnEnable()
+    {
+        Kind = SkillKind.Buff;
+        Reach = 0;
+        Damage = 0;
+        RequiresTarget = false;
+    }
 }
 }

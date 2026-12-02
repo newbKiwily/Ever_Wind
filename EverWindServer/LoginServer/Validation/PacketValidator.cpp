@@ -59,7 +59,7 @@ Error PacketValidator::Contract(const ValidationContext &c)
     return !r.requestId ||
                    static_cast<int>(r.kind) < 1 ||
                    static_cast<int>(r.kind) >
-                       static_cast<int>(RequestKind::ResetSkills)
+                       static_cast<int>(RequestKind::ChooseClass)
                ? Error::BadRequest
                : Error::None;
 }

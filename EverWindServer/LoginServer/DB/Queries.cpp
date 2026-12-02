@@ -19,6 +19,22 @@ bool Queries::EnsureMapIds(const std::vector<int> &ids)
 
     MYSQL *connection = db_.GetConnection();
 
+    if (!connection || mysql_query(connection, "SHOW COLUMNS FROM UserInfo LIKE 'CharacterClass'"))
+    {
+        return false;
+    }
+
+    std::unique_ptr<MYSQL_RES, decltype(&mysql_free_result)> columns(mysql_store_result(connection), mysql_free_result);
+
+    bool missingClass = !columns || mysql_num_rows(columns.get()) == 0;
+
+    columns.reset();
+
+    if (missingClass && mysql_query(connection, "ALTER TABLE UserInfo ADD CharacterClass INT NOT NULL DEFAULT 1"))
+    {
+        return false;
+    }
+
     if (!connection || mysql_query(connection, "START TRANSACTION"))
     {
         return false;
@@ -313,7 +329,7 @@ bool Queries::InsertUser(const std::string &userId, const std::string &password,
     }
 
     const char *profile =
-        "INSERT INTO UserInfo(UserID,PosX,PosY,PosZ,TutorialStep) VALUES(?,NULL,NULL,NULL,0)";
+        "INSERT INTO UserInfo(UserID,PosX,PosY,PosZ,TutorialStep,CharacterClass) VALUES(?,NULL,NULL,NULL,0,0)";
     stmt.reset(mysql_stmt_init(connection));
 
     if (!stmt || mysql_stmt_prepare(stmt.get(), profile, static_cast<unsigned long>(strlen(profile))) || mysql_stmt_bind_param(stmt.get(), input) || mysql_stmt_execute(stmt.get()))
@@ -1147,7 +1163,7 @@ AccountState Queries::LoadGameplayState(const std::string &user)
         }
 
         const auto uid = Quote(db, user);
-        const auto sql = "SELECT GrowthLevel,GrowthExperience,SkillPoints,StatPoints,AttackRank,DefenceRank,MoveSpeedRank FROM UserInfo WHERE UserID=" + uid;
+        const auto sql = "SELECT GrowthLevel,GrowthExperience,SkillPoints,StatPoints,AttackRank,DefenceRank,MoveSpeedRank,CharacterClass FROM UserInfo WHERE UserID=" + uid;
 
         if (mysql_real_query(db, sql.data(), static_cast<unsigned long>(sql.size())))
         {
@@ -1170,6 +1186,12 @@ AccountState Queries::LoadGameplayState(const std::string &user)
         state.growth.attackRank = std::stoi(row[4]);
         state.growth.defenceRank = std::stoi(row[5]);
         state.growth.speedRank = std::stoi(row[6]);
+        state.characterClass = std::stoi(row[7]);
+
+        if (state.characterClass < 0 || state.characterClass > 2)
+        {
+            throw std::runtime_error("Invalid saved character class");
+        }
 
         result.reset();
 
@@ -1236,7 +1258,7 @@ bool Queries::SaveGameplayState(const std::string &user, const AccountState &sta
            << ",GrowthLevel=" << state.growth.level << ",GrowthExperience=" << state.growth.experience
            << ",SkillPoints=" << state.growth.skillPoints << ",StatPoints=" << state.growth.statPoints
            << ",AttackRank=" << state.growth.attackRank << ",DefenceRank=" << state.growth.defenceRank
-           << ",MoveSpeedRank=" << state.growth.speedRank << " WHERE UserID=" << uid;
+           << ",MoveSpeedRank=" << state.growth.speedRank << ",CharacterClass=" << state.characterClass << " WHERE UserID=" << uid;
     bool ok = execute(update.str()) && execute("DELETE FROM Inventory WHERE UserID=" + uid);
 
     std::vector<std::pair<int, int>> inventory(state.inventory.begin(), state.inventory.end());

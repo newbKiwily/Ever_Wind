@@ -199,6 +199,7 @@ CREATE TABLE `userinfo` (
   `AttackRank` int(11) NOT NULL DEFAULT 1,
   `DefenceRank` int(11) NOT NULL DEFAULT 1,
   `MoveSpeedRank` int(11) NOT NULL DEFAULT 1,
+  `CharacterClass` int(11) NOT NULL DEFAULT 0,
   PRIMARY KEY (`UserID`),
   KEY `FK_UserInfo_MapInfo` (`MapId`),
   CONSTRAINT `FK_UserInfo_MapInfo` FOREIGN KEY (`MapId`) REFERENCES `mapinfo` (`MapId`),

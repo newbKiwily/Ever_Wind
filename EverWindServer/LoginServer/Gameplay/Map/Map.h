@@ -16,7 +16,6 @@ class Map
 
     int id = 0, version = 1;
 
-    float defaultMonsterRespawnSeconds = 10;
     float radius = 24;
 
     std::vector<Zone> zones;

@@ -10,18 +10,18 @@ public sealed class PlayerProfileUI : MonoBehaviour
     void OnEnable()
     {
         until = 0; lowHealth = false;
-        PlayEvents.UIStateChanged += Apply;
-        PlayEvents.UIProfileChanged += Change;
-        Refresh(); PlayEvents.EvUIStateRequested();
+
+
+        Refresh();
     }
-    void OnDisable() { PlayEvents.UIStateChanged -= Apply; PlayEvents.UIProfileChanged -= Change; }
-    void Apply(InGameUIState state)
+
+    public void Apply(InGameUIState state)
     {
         lowHealth = state.Ready && (state.Dead || state.MaxHp > 0 && state.Hp / state.MaxHp <= .3f);
         if (!state.Ready) until = 0;
         Refresh();
     }
-    void Change(UIProfileState state, float duration)
+    public void Change(UIProfileState state, float duration)
     {
         if (transient == UIProfileState.Hit && Time.unscaledTime < until && state == UIProfileState.Success) return;
         transient = state; until = Time.unscaledTime + Mathf.Max(0, duration); Refresh();

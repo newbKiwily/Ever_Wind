@@ -7,7 +7,6 @@ using UnityEngine;
 using EverWind.Gameplay;
 public static class GatherGroundingChecks
 {
- [MenuItem("Tools/EverWind/Verify gathering foot grounding")]
  public static string Run()
  {
   if(Application.isPlaying)throw new InvalidOperationException("Edit Mode only");

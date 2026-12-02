@@ -1,7 +1,7 @@
 using System.Collections.Generic;
 public sealed class EquipmentUI : UIListPanel
 {
-    protected override void Apply(InGameUIState state)
+    public override void Apply(InGameUIState state)
     {
         var data = new List<UISlotData>();
         string[] names = { "투구", "장갑", "신발", "무기", "갑옷" };

@@ -16,7 +16,7 @@ public sealed class ResourceServerTransmitter : ServerTransmitter
     public int Stock { get; private set; }
     protected override void InitializeEntity(ServerMessage spawn)
     {
-        renderers = GetComponentsInChildren<Renderer>();
+        renderers = GetComponentsInChildren<Renderer>(true);
 
         colliders = GetComponents<Collider>();
 
@@ -72,9 +72,9 @@ public sealed class ResourceServerTransmitter : ServerTransmitter
 
         nextRefillTry = Transport.EstimatedServerTime + .5;
         // 로컬 타이머는 외형을 복구하고 서버가 잔량과 리필 세대를 확정한다.
-        foreach (Renderer renderer in GetComponentsInChildren<Renderer>())
+        foreach (Renderer renderer in renderers)
         {
-            renderer.enabled = true;
+            if (!(renderer is ParticleSystemRenderer)) renderer.enabled = true;
         }
 
         Send(new Request { Kind = RequestKind.ResourceRefill, Target = EntityId, Sequence = refillGeneration });

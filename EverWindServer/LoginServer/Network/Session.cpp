@@ -102,6 +102,8 @@ const char *GetPacketName(PacketId packetId)
         return "S2C_GROWTH";
     case PacketId::S2C_SKILL_RANK:
         return "S2C_SKILL_RANK";
+    case PacketId::S2C_BUFF_APPLIED:
+        return "S2C_BUFF_APPLIED";
     case PacketId::C2S_LOGIN_REQ:
         return "C2S_LOGIN_REQ";
     case PacketId::S2C_LOGIN_ACK:

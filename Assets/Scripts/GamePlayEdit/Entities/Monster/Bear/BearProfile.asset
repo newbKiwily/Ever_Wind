@@ -1,0 +1,39 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 24875ca59688f8741a1b4de52bdae536, type: 3}
+  m_Name: BearProfile
+  m_EditorClassIdentifier: Assembly-CSharp::EverWind.Gameplay.MonsterVisualProfile
+  Controller: {fileID: 22100000, guid: 6c3d6bc6a73301c41897dd1f696b4d3d, type: 2}
+  VisualOffset: {x: 0, y: 0, z: 0}
+  VisualEuler: {x: 0, y: 0, z: 0}
+  VisualScale: 1.5
+  DeadHeightOffset: 0
+  Idle: {fileID: 4033287618177238278, guid: 1e0dfdbe57c95664481b506ea14982ba, type: 3}
+  Run: {fileID: -8417493674830745442, guid: 1ab61e70786ce27449cbb57c2fe646ca, type: 3}
+  Damaged: {fileID: -6384886267529585648, guid: e009b06e60bb7a34ab1c435503be5c01, type: 3}
+  Dead: {fileID: 5314583516329828454, guid: d4e01fbfd601a224e83e1bafb2b0a0b7, type: 3}
+  Attack: {fileID: -4722465767704927230, guid: 4988406988758b843b0f0d89fd78ebfc, type: 3}
+  SwingEffect: {fileID: 3432958286849152088, guid: 87ee7299dd44ed747af24dbb91bcd33b, type: 3}
+  HitEffect: {fileID: 5880797563127281583, guid: 265d3a5ba69981a4698ceabcedf368b0, type: 3}
+  RunEffect: {fileID: 5061952813193665243, guid: f4a93ffad176db74bbdd3f45ac2dd930, type: 3}
+  ExperienceEffect: {fileID: 7239947511179299353, guid: 312d885c9baa71e42ae30d7e62066dca, type: 3}
+  RunEffectOffset: {x: 0, y: 0, z: 0}
+  RunEffectScale: {x: 1, y: 1, z: 1}
+  EffectOffset: {x: 0, y: 1, z: 0}
+  SwingEffectOffset: {x: 0, y: 0, z: 3.7}
+  SwingEffectRotation: {x: 0, y: 180, z: 0}
+  HitEffectOffset: {x: 0, y: 0, z: 0}
+  HitEffectRotation: {x: 0, y: 0, z: 0}
+  SwingEffectScale: {x: 1, y: 1, z: 1}
+  HitEffectScale: {x: 0.8, y: 0.8, z: 0.8}
+  SwingCue: 0.35
+  AttackImpactNormalized: 0.45

@@ -13,15 +13,40 @@ public sealed class InGameUITestHarness : MonoBehaviour
     public bool Finished;
     public string Result;
     public int Checks;
-    int commands, effects;
+    int commands, scanRequests;
+    void ScanRequested() { ++scanRequests; }
     UICommand lastCommand;
-    EffectManager manager;
     void Check(bool condition, string name) { if (!condition) throw new Exception(name); ++Checks; }
     void Publish() { if (Sample != null) PlayEvents.EvUIStateChanged(Sample); }
     void Command(UICommand value) { ++commands; lastCommand = value; }
-    void EffectRequested(UIEffectRequest value) { ++effects; }
-    void OnEnable() { PlayEvents.UIStateRequested += Publish; PlayEvents.UICommandRequested += Command; PlayEvents.UIEffectRequested += EffectRequested; }
-    void OnDisable() { PlayEvents.UIStateRequested -= Publish; PlayEvents.UICommandRequested -= Command; PlayEvents.UIEffectRequested -= EffectRequested; }
+    void OnEnable() { PlayEvents.UIStateRequested += Publish; PlayEvents.UICommandRequested += Command; PlayEvents.UINearbyEnemiesRequested += ScanRequested; }
+    void OnDisable() { PlayEvents.UIStateRequested -= Publish; PlayEvents.UICommandRequested -= Command; PlayEvents.UINearbyEnemiesRequested -= ScanRequested; }
+    void CheckHpPool()
+    {
+        var manager = FindFirstObjectByType<EnemyHpUIManager>();
+        Check(manager.HpPool.childCount == 10, "prewarmed HP pool is exactly ten");
+        var original = Enumerable.Range(0, 10).Select(i => manager.HpPool.GetChild(i).gameObject.GetInstanceID()).ToArray();
+        var enemies = Enumerable.Range(0, 15).Select(i => new UIEnemyData { Id = 100 + i, Hp = 50, MaxHp = 100, ScreenPosition = new Vector3(100 + i * 40, 500, 1) }).ToArray();
+        PlayEvents.EvUIEnemyTargets(enemies);
+        Check(manager.HpPool.childCount == 10 && Enumerable.Range(0, 10).All(i => manager.HpPool.GetChild(i).gameObject.activeSelf), "fifteen targets cannot grow pool");
+        var bar = (RectTransform)manager.HpPool.GetChild(0);
+        Vector3 previous = bar.position;
+        PlayEvents.EvUIEnemyPosition(new UIEnemyPosition { Id = 114, ScreenPosition = new Vector3(1000, 1000, 1) });
+        Check(bar.position == previous, "eleventh-plus enemy has no assigned bar");
+        PlayEvents.EvUIEnemyPosition(new UIEnemyPosition { Id = 100, ScreenPosition = new Vector3(700, 600, 1) });
+        Check(bar.position != previous, "first sorted target owns first bar and follows render positions");
+        PlayEvents.EvUIEnemyPosition(new UIEnemyPosition { Id = 100, Removed = true });
+        Check(!bar.gameObject.activeSelf, "death or despawn returns bar immediately");
+        PlayEvents.EvUIEnemyTargets(enemies.Skip(5).ToArray());
+        Check(original.SequenceEqual(Enumerable.Range(0, 10).Select(i => manager.HpPool.GetChild(i).gameObject.GetInstanceID())), "next scan reuses ten original instances");
+        PlayEvents.EvUIEnemyPosition(new UIEnemyPosition { Id = 105, ScreenPosition = new Vector3(1, 1, -1) });
+        Check(!bar.gameObject.activeSelf, "behind-camera bar hides");
+        PlayEvents.EvUIEnemyPosition(new UIEnemyPosition { Id = 105, ScreenPosition = new Vector3(500, 500, 1) });
+        Check(bar.gameObject.activeSelf, "front-camera bar restores same assignment");
+        PlayEvents.EvUIStateChanged(new InGameUIState());
+        Check(Enumerable.Range(0, 10).All(i => !manager.HpPool.GetChild(i).gameObject.activeSelf), "map reset returns all bars");
+        Publish();
+    }
     IEnumerator Start()
     {
         var icon = UnityEditor.AssetDatabase.LoadAssetAtPath<Sprite>("Assets/UIImage/slot.png");
@@ -42,22 +67,16 @@ public sealed class InGameUITestHarness : MonoBehaviour
             Check(FindObjectsByType<UnityEngine.EventSystems.EventSystem>(FindObjectsSortMode.None).Length == 1, "one EventSystem");
             Check(FindObjectsByType<Canvas>(FindObjectsSortMode.None).All(canvas => canvas.renderMode == RenderMode.ScreenSpaceCamera), "camera canvas");
             Check(FindObjectsByType<TMPro.TMP_Text>(FindObjectsSortMode.None).All(text => text.font != null && text.font.name.Contains("NotoSansKR")), "NotoSansKR");
-            manager = new GameObject("Test Effect Manager").AddComponent<EffectManager>();
-            var source = new GameObject("Test Click Effect"); source.SetActive(false);
-            var particles = source.AddComponent<ParticleSystem>(); var main = particles.main; main.loop = false; main.duration = .1f; main.startLifetime = .05f; main.startSize = .3f;
-            var effect = source.AddComponent<OneShotEffect>();
             var skill = FindObjectsByType<SkillButton>(FindObjectsSortMode.None).First(button => button.Value == 1);
-            skill.InteractionEffect = effect;
             PlayEvents.EvUIActivate("skill:1");
             Check(commands == 1 && lastCommand.Kind == UICommandKind.Skill && lastCommand.Id == 1, "keyboard routes once");
-            Check(effects == 1 && manager.ActiveEffectCount == 1, "keyboard requests pooled effect once");
-            Check(manager.GetEffectPoolSize(effect) == effect.InitialPoolSize, "prewarm limit");
-            var playing = FindObjectsByType<OneShotEffect>(FindObjectsSortMode.None).First(value => value != effect && value.IsPlaying);
-            Check(playing.gameObject.layer == 5 && playing.UseUnscaledTime, "UI layer and unscaled playback");
             skill.GetComponent<UnityEngine.UI.Button>().onClick.Invoke();
-            Check(commands == 2 && effects == 2, "mouse uses same activation path");
+            Check(commands == 2, "mouse uses same activation path");
             Sample.Skills[0].Remaining = 1; Publish(); skill.Activate();
-            Check(commands == 2 && effects == 2, "disabled button rejects both command and effect");
+            Check(commands == 2, "disabled button rejects command");
+            Check(scanRequests == 3, "every skill activation scans, including cooldown");
+            skill.OnPointerClick(new UnityEngine.EventSystems.PointerEventData(UnityEngine.EventSystems.EventSystem.current) { button = UnityEngine.EventSystems.PointerEventData.InputButton.Left });
+            Check(scanRequests == 4 && commands == 2, "disabled pointer click scans without attacking");
             PlayEvents.EvUIActivate("inventory"); Publish();
             Check(FindObjectsByType<InventorySlot>(FindObjectsSortMode.None).Length == 2, "inventory populated");
             var item = FindObjectsByType<InventorySlot>(FindObjectsSortMode.None).First(slot => slot.Key == 2); item.Activate();
@@ -73,6 +92,9 @@ public sealed class InGameUITestHarness : MonoBehaviour
             int before = commands; FindObjectsByType<QuestContentUI>(FindObjectsSortMode.None).First(slot => slot.Key == 20).Activate();
             Check(commands == before, "incomplete quest blocked");
             Sample.Dead = true; Sample.ReviveRemaining = 3; Publish();
+            var popupManager = FindFirstObjectByType<PopupUIManager>();
+            popupManager.enabled = false; popupManager.enabled = true;
+            Check(popupManager.Panels.First(panel => panel.Kind == InGamePanel.Dead).Root.activeSelf, "re-enabled popup manager restores current death state");
             var revive = FindObjectsByType<UIControlButton>(FindObjectsSortMode.None).First(button => button.ControlId == "revive");
             Publish(); revive.Activate(); Check(commands == before, "revive delay blocked");
             Sample.ReviveRemaining = 0; Publish(); revive.Activate(); Check(lastCommand.Kind == UICommandKind.Revive, "revive request event");
@@ -81,24 +103,16 @@ public sealed class InGameUITestHarness : MonoBehaviour
             Check(FindObjectsByType<InventorySlot>(FindObjectsSortMode.None).Length == 1, "removed items hidden");
             PlayEvents.EvUIActivate("inventory"); PlayEvents.EvUIActivate("inventory"); Publish();
             Check(FindObjectsByType<InventorySlot>(FindObjectsSortMode.None).Length == 1, "reopen initial snapshot");
-            Result = "PASS: " + Checks + " interaction/event checks";
+            CheckHpPool();
+            Result = "PASS: " + Checks + " interaction/event/pool checks";
         }
         catch (Exception e) { Result = "FAIL: " + e; Debug.LogError(Result); Finished = true; yield break; }
         yield return new WaitForSecondsRealtime(1.2f);
         try
         {
-            Check(manager.ActiveEffectCount == 0, "effect returned to pool");
             var skill = FindObjectsByType<SkillButton>(FindObjectsSortMode.None).First(button => button.Value == 1);
-            var effect = skill.InteractionEffect;
-            int size = manager.GetEffectPoolSize(effect);
-            var world = manager.PlayEffect(effect, new EffectPlayInfo(Vector3.zero, Quaternion.identity));
-            Check(manager.ActiveEffectCount == 1 && manager.GetEffectPoolSize(effect) == size, "reuse without allocating");
-            var playing = FindObjectsByType<OneShotEffect>(FindObjectsSortMode.None).First(value => value.IsPlaying);
-            Check(playing.gameObject.layer == 0, "world playback restores original layer");
-            world.Release();
-            Check(manager.ActiveEffectCount == 0, "explicit release");
             int before = commands;
-            var canvas = FindFirstObjectByType<InGameUIController>();
+            var canvas = FindFirstObjectByType<Canvas>();
             canvas.gameObject.SetActive(false);
             PlayEvents.EvUIActivate("skill:1");
             Check(commands == before, "disabled UI unsubscribes");
@@ -111,7 +125,8 @@ public sealed class InGameUITestHarness : MonoBehaviour
             Check(!skill.GetComponent<UnityEngine.UI.Button>().interactable, "map reset disables stale controls");
             Publish();
             PlayEvents.EvUIActivate("inventory");
-            Result = "PASS: " + Checks + " interaction/event/pooling checks";
+
+            Result = "PASS: " + Checks + " interaction/event/pool checks";
         }
         catch (Exception e) { Result = "FAIL: " + e; Debug.LogError(Result); }
         Finished = true;

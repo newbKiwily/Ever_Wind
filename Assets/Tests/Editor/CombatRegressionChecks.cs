@@ -14,7 +14,6 @@ public static class CombatRegressionChecks
  static void Set(object target,string property,object value)=>target.GetType().GetProperty(property).SetValue(target,value);
  static object Field(object target,string name)=>target.GetType().GetField(name,BindingFlags.Instance|BindingFlags.NonPublic).GetValue(target);
  static void Panel(InputManager input,InGamePanel panel)=>typeof(InputManager).GetMethod("ApplyUIPanel",BindingFlags.Instance|BindingFlags.NonPublic).Invoke(input,new object[]{panel});
- [MenuItem("Tools/EverWind/Verify combat regressions")]
  public static string Run()
  {
   if(Application.isPlaying)throw new Exception("Edit Mode only");

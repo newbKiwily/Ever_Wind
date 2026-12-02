@@ -67,6 +67,8 @@ public class InputManager : SingletonBase<InputManager>
         return Input.GetKeyDown(KeyCode.C);
     }
 
+    public bool GetGrowthKeyDown() => !_isRestricted && Input.GetKeyDown(KeyCode.K);
+
     public bool GetQuestUIKeyDown()
     {
         return Input.GetKeyDown(KeyCode.Q);

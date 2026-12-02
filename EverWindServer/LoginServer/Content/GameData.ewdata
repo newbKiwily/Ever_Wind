@@ -45,7 +45,7 @@ tutorial 1 2 4 -1 0 314.77 209.75 -48.13 2 1 0
 tutorial 2 3 0 -1 0 314.77 209.75 -48.13 2 1 1
 tutorial 3 4 1 -1 0 314.77 209.75 -48.13 2 1 1
 tutorial 4 5 2 -1 0 314.77 209.75 -48.13 2 1 1
-tutorial 5 -1 3 -1 0 314.77 209.75 -48.13 2 1 1
+tutorial 5 6 3 -1 0 314.77 209.75 -48.13 2 1 1
 setting TutorialEnabled 1
 setting TutorialExitMapId 1
 player 10 3
@@ -69,8 +69,8 @@ level 17 1940
 level 18 2140
 level 19 2350
 level 20 0
-monster 1 0 10 0 2.5 10 0.7 10 1 1.8
-monster 2 1 10 0 2 10 0.6 10 1 1.8
+monster 1 0 10 0 2.5 10 0.7 10 1 1.8 10
+monster 2 1 10 0 2 10 0.6 10 1 1.8 10
 resource 1 1 1 0.25 5 5
 resource 2 6 1 0.25 5 10
 resource 3 2 1 0.25 5 10
@@ -98,3 +98,71 @@ skillrank 3 2 1.1 0.95
 skillrank 3 3 1.2 0.9
 skillrank 3 4 1.3 0.85
 skillrank 3 5 1.4 0.8
+monster 3 2 20 3 4 200 0.5 30 1 1.8 10
+skill 5 3 1.50000036 3 50 5 4 -1 2 1 1
+skillhit 5 0 1.50000036
+skillro 5 2 1 0
+skillrank 5 1 1 1
+skillrank 5 2 1.1 0.95
+skillrank 5 3 1.2 0.9
+skillrank 5 4 1.3 0.85
+skillrank 5 5 1.4 0.8
+skill 4 1.53333342 0.6 0 0 15 0 -1 0 3 0
+skillbuff 4 10 5 3 0.5
+skillrank 4 1 1 15
+skillrank 4 2 1.1 19
+skillrank 4 3 1.2 18
+skillrank 4 4 1.3 17
+skillrank 4 5 1.4 16
+skill 6 1.33333337 0.4650192 8 4 1 0.3 -1 0 0 1
+skillhit 6 0 0.4650192
+skillhit 6 1 0.502709568
+skillhit 6 2 0.552093148
+skillhit 6 3 0.5909551
+skillrank 6 1 1 1
+skillrank 6 2 1.1 0.95
+skillrank 6 3 1.2 0.9
+skillrank 6 4 1.3 0.85
+skillrank 6 5 1.4 0.8
+skill 13 1.33333337 0.6666667 0 0 8 0 -1 0 3 0
+skillbuff 13 5 15 0 1
+skillrank 13 1 1 8
+skillrank 13 2 1.1 8
+skillrank 13 3 1.2 8
+skillrank 13 4 1.3 8
+skillrank 13 5 1.4 8
+
+tutorial 6 7 5 -1 0 314.77 209.75 -48.13 2 1 1
+tutorial 7 -1 6 -1 0 314.77 209.75 -48.13 2 1 1
+skill 7 1.4 0.4984297 8 4 5 0 -1 2 1 1
+skillhit 7 0 0.4984297
+skillhit 7 1 0.6
+skillhit 7 2 0.7
+skillhit 7 3 0.8
+skillhit 7 4 0.9
+skillhit 7 5 1
+skillhit 7 6 1.1
+skillro 7 2 0.3 0
+skillrank 7 1 1 5
+skillrank 7 2 1.1 5
+skillrank 7 3 1.2 5
+skillrank 7 4 1.3 5
+skillrank 7 5 1.4 5
+skill 8 1.33333337 0.65 7 20 5 2 -1 1.5 1 1
+skillhit 8 0 0.65
+skillro 8 1.5 0.5 0
+skillrank 8 1 1 5
+skillrank 8 2 1.1 5
+skillrank 8 3 1.2 5
+skillrank 8 4 1.3 5
+skillrank 8 5 1.4 5
+skill 9 3 1.1 10 20 15 3 -1 5 1 1
+skillhit 9 0 1.1
+skillhit 9 1 1.3
+skillhit 9 2 1.5
+skillro 9 5 0.8 0
+skillrank 9 1 1 12
+skillrank 9 2 1.1 12
+skillrank 9 3 1.2 12
+skillrank 9 4 1.3 12
+skillrank 9 5 1.4 12

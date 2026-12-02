@@ -15,7 +15,7 @@ namespace EverWind.ItemEditing
         [SerializeField] ItemRecipeEditorData itemData = new ItemRecipeEditorData();
         [SerializeField] ItemRecipeEditorData recipeData = new ItemRecipeEditorData { Mode = ItemRecipeEditorMode.Recipe };
         [SerializeField] int tab, typeIndex;
-        [SerializeField] bool choosingType, autoBuild = true;
+        [SerializeField] bool choosingType;
         [SerializeField] InventoryItem selectedItem;
         [SerializeField] CraftItemRecipe selectedRecipe;
         [SerializeField] string generatedPath;
@@ -168,12 +168,11 @@ namespace EverWind.ItemEditing
             EditorGUILayout.LabelField("SO 저장 경로", data.Mode == ItemRecipeEditorMode.Item ? data.ItemPath : data.RecipePath, EditorStyles.wordWrappedMiniLabel);
             if (data.Mode == ItemRecipeEditorMode.Item && data.Gatherable)
                 EditorGUILayout.LabelField("맵 배치 프리팹", data.MapPlacementPath, EditorStyles.wordWrappedMiniLabel);
-            autoBuild = EditorGUILayout.Toggle("생성 후 콘텐츠 자동 빌드", autoBuild);
-            EditorGUILayout.HelpBox("Generate 전까지는 임시 SO만 편집합니다. 저장하면 서버 GameData.ewdata·공통 카탈로그·필요한 Addressables 참조를 함께 갱신합니다. 서버는 다시 빌드해 콘텐츠를 복사한 뒤 재시작하세요.", MessageType.Info);
+            EditorGUILayout.HelpBox("Generate 전까지는 임시 SO만 편집합니다. 저장하면 서버 GameData.ewdata와 카탈로그를 갱신하고 Addressables를 빌드합니다. 서버는 콘텐츠를 복사한 뒤 재시작하세요.", MessageType.Info);
             using (new EditorGUILayout.HorizontalScope())
             {
                 if (GUILayout.Button("오류 검사")) Queue(() => { ItemRecipeEditorGenerate.Validate(data); Message("입력·참조·출력 경로 검사 통과. 콘텐츠는 저장하지 않았습니다.", MessageType.Info); });
-                if (GUILayout.Button("Generate · 저장 및 등록", GUILayout.Height(30))) Queue(() => Generate(data));
+                if (GUILayout.Button("Generate · 저장 및 콘텐츠 빌드", GUILayout.Height(30))) Queue(() => Generate(data));
             }
             if (!string.IsNullOrEmpty(generatedPath) && GUILayout.Button("콘텐츠 빌드 다시 실행")) Queue(() =>
             {
@@ -237,14 +236,17 @@ namespace EverWind.ItemEditing
         void Generate(ItemRecipeEditorData data)
         {
             generatedPath = ItemRecipeEditorGenerate.Generate(data);
+            string buildError = null;
+            try { EntityEditorGenerate.BuildContent(); }
+            catch (Exception e) { buildError = e.Message; }
             if (data.Mode == ItemRecipeEditorMode.Item)
             { selectedItem = AssetDatabase.LoadAssetAtPath<InventoryItem>(generatedPath); LoadItem(); }
             else { selectedRecipe = AssetDatabase.LoadAssetAtPath<CraftItemRecipe>(generatedPath); LoadRecipe(); }
             generatedPath = data.Mode == ItemRecipeEditorMode.Item ? AssetDatabase.GetAssetPath(selectedItem) : AssetDatabase.GetAssetPath(selectedRecipe);
-            Message("SO·서버 정의·카탈로그 등록 완료: " + generatedPath, MessageType.Info);
-            if (!autoBuild) return;
-            try { EntityEditorGenerate.BuildContent(); Message("저장·등록·콘텐츠 빌드 완료: " + generatedPath, MessageType.Info); }
-            catch (Exception e) { Message("저장·등록은 완료했지만 콘텐츠 빌드에 실패했습니다. 원인을 해결한 뒤 빌드를 다시 실행하세요.\n" + e.Message, MessageType.Error); }
+            if (buildError == null)
+                Message("저장·등록·Addressables 빌드 완료: " + generatedPath, MessageType.Info);
+            else
+                Message("저장·등록은 완료했지만 Addressables 빌드에 실패했습니다. 콘텐츠 빌드 다시 실행을 누르세요.\n" + buildError, MessageType.Error);
         }
 
         int NextItemId(EntityContentFile content) => Math.Max(content.NextId("item"), (catalog?.Items ?? Array.Empty<GameplayCatalog.ItemEntry>()).Select(e => e.Id).DefaultIfEmpty(0).Max() + 1);

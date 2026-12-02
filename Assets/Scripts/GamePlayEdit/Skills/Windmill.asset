@@ -17,8 +17,11 @@ MonoBehaviour:
   RequiresTarget: 0
   AnimationSlot: 3
   SwingEffect: {fileID: 3802302459956397560, guid: b3416c8b2e3c7804b8c061dc4a36fc43, type: 3}
+  SwingOrigin: 0
+  Icon: {fileID: 21300000, guid: e1f82ee956274be42854a52dc4b1ee1a, type: 3}
   SwingEffectOffset: {x: 0, y: 0, z: 0}
   SwingEffectRotation: {x: 90, y: 0, z: 0}
+  SwingEffectScale: {x: 1, y: 1, z: 1}
   EffectDelay: 0.26
   RangeDetector: {fileID: 4341196426302765710, guid: 0d0d8d59a3fd90c45826e985cfc236e6, type: 3}
   Reach: 1.5
@@ -31,15 +34,13 @@ MonoBehaviour:
   CastEffect: {fileID: 7251879486380165639, guid: c0e0c0d1b5de427b86a650efe1b05f56, type: 3}
   CastEffectOffset: {x: 0, y: 0, z: 0}
   CastEffectRotation: {x: 0, y: 0, z: 0}
+  CastEffectScale: {x: 1, y: 1, z: 1}
   CastEffectTime: 0
   AuthoredTiming: 1
   SpawnPoint: 0
   Offset: {x: 0, y: 1.2, z: 0}
   SpawnTime: 0.5
   ServerRadius: 2
-  ROModel: {fileID: 0}
-  ROModelOffset: {x: 0, y: 0, z: 0}
-  ROModelRotation: {x: 0, y: 0, z: 0}
   DetectionShapes:
   - Origin: {x: 0, y: 0, z: 0}
     Radius: 2

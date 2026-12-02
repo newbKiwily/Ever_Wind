@@ -212,6 +212,52 @@ void GameplayProcessor::Spawn(Actor &a, Player *only)
     {
         Broadcast(a.map, e);
     }
+
+    if (a.kind == EntityKind::Player)
+    {
+        const auto &p = static_cast<const Player &>(a);
+
+        for (const auto &[id, buff] : p.buffs)
+        {
+            PublishBuff(p, id, buff, only);
+        }
+
+        auto job = Base(EventKind::ClassState, p);
+
+        job.definition = p.characterClass;
+
+        if (only)
+        {
+            SendTo(*only, job);
+        }
+        else
+        {
+            Broadcast(p.map, job);
+        }
+    }
+}
+
+void GameplayProcessor::PublishBuff(const Player &p, int id, const ActiveBuff &buff, Player *only)
+{
+    if (buff.expiresAt <= world.now)
+    {
+        return;
+    }
+
+    auto e = Base(EventKind::BuffApplied, p);
+
+    e.definition = id;
+
+    e.duration = static_cast<float>(buff.expiresAt - world.now);
+
+    if (only)
+    {
+        SendTo(*only, e);
+    }
+    else
+    {
+        Broadcast(p.map, e);
+    }
 }
 
 void GameplayProcessor::Snapshot(Player &p)
@@ -626,7 +672,18 @@ void GameplayProcessor::Hit(Actor &attacker, Actor &target, const Skill &skill)
 
     if (target.kind == EntityKind::Player)
     {
-        Stats(static_cast<Player &>(target));
+        auto &p = static_cast<Player &>(target);
+
+        if (p.hp <= 0 && !p.buffs.empty())
+        {
+            p.buffs.clear();
+
+            RefreshStats(p);
+        }
+        else
+        {
+            Stats(p);
+        }
     }
 }
 
@@ -674,7 +731,31 @@ void GameplayProcessor::UpdateActor(Actor &a, double dt)
     {
         const auto skill = a.kind == EntityKind::Player ? static_cast<Player &>(a).EffectiveSkill(action.definition, world.Data()) : world.Data().skills.at(action.definition);
 
-        while (a.action.id == action.id && a.action.nextImpact < skill.ImpactCount())
+        if (skill.kind == SkillKind::Buff)
+        {
+            if (!action.hit && world.now >= action.impact && a.hp > 0)
+            {
+                auto &p = static_cast<Player &>(a);
+
+                a.action.hit = true;
+
+                a.action.cooldownStarted = true;
+
+                p.FindSkill(action.definition)->cooldownUntil = world.now + skill.cooldown;
+
+                Growth(p);
+
+                auto &buff = p.buffs[action.definition];
+
+                buff = {world.now + skill.buffDuration, skill.buffStats};
+
+                RefreshStats(p);
+
+                PublishBuff(p, action.definition, buff);
+            }
+        }
+
+        while (skill.kind != SkillKind::Buff && a.action.id == action.id && a.action.nextImpact < skill.ImpactCount())
         {
             size_t index = a.action.nextImpact;
 
@@ -723,12 +804,23 @@ void GameplayProcessor::UpdateActor(Actor &a, double dt)
 
                 if (Validation::Chain().Then<AttackImpactValidator>(world).Check(impact) == Error::None)
                 {
+                    if (a.kind == EntityKind::Player && !a.action.cooldownStarted)
+                    {
+                        auto &player = static_cast<Player &>(a);
+
+                        a.action.cooldownStarted = true;
+
+                        player.FindSkill(action.definition)->cooldownUntil = world.now + skill.cooldown;
+
+                        Growth(player);
+                    }
+
                     Hit(a, *target, skill);
                 }
             }
         }
 
-        if (a.action.id == action.id)
+        if (skill.kind != SkillKind::Buff && a.action.id == action.id)
         {
             a.action.hit = a.action.nextImpact >= skill.ImpactCount();
         }
@@ -844,7 +936,17 @@ void GameplayProcessor::Advance(double dt)
 
     world.now += dt;
 
-    for (auto &[id, p] : world.Players())
+    const auto players = world.Players();
+
+    for (const auto &[id, p] : players)
+    {
+        if (p->epoch && std::erase_if(p->buffs, [this](const auto &entry) { return entry.second.expiresAt <= world.now; }))
+        {
+            RefreshStats(*p);
+        }
+    }
+
+    for (const auto &[id, p] : players)
     {
         if (p->epoch)
         {
@@ -934,6 +1036,8 @@ void GameplayProcessor::Stats(Player &p)
     e.target = p.DefencePower(world.Data());
 
     e.value = p.speed;
+
+    e.baseMoveSpeed = p.baseStats.moveSpeed;
 
     e.duration = static_cast<float>(std::max(0.0, p.reviveAt - world.now));
 
@@ -1095,6 +1199,7 @@ bool GameplayProcessor::Save(Player &p, bool force)
     state.defence = p.baseStats.defence;
 
     state.growth = p.growth;
+    state.characterClass = p.characterClass;
 
     state.tutorial = p.tutorial;
 
@@ -1165,6 +1270,7 @@ void GameplayProcessor::Connect(int id, Send send, float moveSpeed, const Accoun
         p->baseStats.defence = world.Data().growth.playerDefence;
 
         p->growth = account.growth;
+        p->characterClass = account.characterClass;
 
         if (!p->growth.PrepareDevelopmentSkills(world.Data().growth))
         {
@@ -1406,8 +1512,6 @@ Error GameplayProcessor::HandleAttackRequest(Player &p, const Request &r)
     }
 
     const auto s = p.EffectiveSkill(r.definition, world.Data());
-
-    p.FindSkill(r.definition)->cooldownUntil = world.now + s.cooldown;
 
     Start(p, ActionKind::Attack, r.target, r.definition, s.duration, s.hit, r.requestId, r.position);
 
@@ -2109,15 +2213,22 @@ void GameplayProcessor::Growth(Player &p)
 
     for (const auto &entry : p.skills)
     {
+        int slot = p.SkillSlot(entry.id);
+
+        if (slot == 0)
+        {
+            continue;
+        }
+
         auto skill = Base(EventKind::SkillRank, p);
 
         const auto effective = p.EffectiveSkill(entry.id, world.Data());
 
         skill.definition = entry.id;
 
-        skill.code = static_cast<uint16_t>(p.growth.SkillRank(entry.id));
+        skill.code = static_cast<uint16_t>(p.growth.SkillRank(slot));
 
-        skill.value = 1 + effective.ratio / 100;
+        skill.value = effective.kind == SkillKind::Buff ? p.SkillMultiplier(entry.id, world.Data()) : 1 + effective.ratio / 100;
 
         skill.duration = effective.cooldown;
 
@@ -2149,7 +2260,7 @@ void GameplayProcessor::RefreshStats(Player &p)
 
 Error GameplayProcessor::HandleGrowthRequest(Player &p, const Request &r)
 {
-    if (r.kind != RequestKind::UpgradeStat && r.kind != RequestKind::UpgradeSkill && r.kind != RequestKind::ResetStats && r.kind != RequestKind::ResetSkills)
+    if (r.kind != RequestKind::UpgradeStat && r.kind != RequestKind::UpgradeSkill && r.kind != RequestKind::ResetStats && r.kind != RequestKind::ResetSkills && r.kind != RequestKind::ChooseClass)
     {
         return Error::BadRequest;
     }
@@ -2163,16 +2274,50 @@ Error GameplayProcessor::HandleGrowthRequest(Player &p, const Request &r)
         return error;
     }
 
-    if (r.kind == RequestKind::UpgradeSkill)
+    if (r.kind == RequestKind::ChooseClass)
+    {
+        if (p.characterClass != 0)
+        {
+            return p.characterClass == r.definition ? Error::None : Error::Restricted;
+        }
+
+        if (r.definition != 1 && r.definition != 2)
+        {
+            return Error::BadRequest;
+        }
+
+        p.characterClass = r.definition;
+        p.dirty = true;
+
+        if (!Save(p, true))
+        {
+            p.characterClass = 0;
+
+            return Error::Restricted;
+        }
+
+        auto job = Base(EventKind::ClassState, p);
+
+        job.definition = p.characterClass;
+
+        Broadcast(p.map, job);
+    }
+    else if (p.characterClass == 0)
+    {
+        return Error::Restricted;
+    }
+    else if (r.kind == RequestKind::UpgradeSkill)
     {
         const auto skill = p.FindSkill(r.definition);
 
-        if (!skill || skill->definition->kind == SkillKind::Buff)
+        if (!skill)
         {
             return Error::Restricted;
         }
 
-        error = p.growth.UpgradeSkill(r.definition, world.Data().growth);
+        int slot = p.SkillSlot(r.definition);
+
+        error = slot > 0 ? p.growth.UpgradeSkill(slot, world.Data().growth) : Error::Restricted;
     }
     else if (r.kind == RequestKind::UpgradeStat)
     {
@@ -2191,6 +2336,11 @@ Error GameplayProcessor::HandleGrowthRequest(Player &p, const Request &r)
     if (error == Error::None)
     {
         p.dirty = true;
+
+        if (r.kind == RequestKind::UpgradeSkill || r.kind == RequestKind::UpgradeStat)
+        {
+            RecordProgress(p, r.kind == RequestKind::UpgradeSkill ? 5 : 6, 0);
+        }
 
         RefreshStats(p);
 

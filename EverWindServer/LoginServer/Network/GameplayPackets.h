@@ -651,8 +651,9 @@ struct StatsPayload
 
     float value;
     float duration;
+    float baseMoveSpeed;
 };
-static_assert(sizeof(StatsPayload) == 78);
+static_assert(sizeof(StatsPayload) == 82);
 
 struct EquipmentPayload
 {
@@ -766,6 +767,20 @@ struct SkillRankPayload
 };
 static_assert(sizeof(SkillRankPayload) == 42);
 
+struct BuffAppliedPayload
+{
+    int32_t entity;
+
+    uint32_t epoch;
+
+    double serverTime;
+
+    int32_t definition;
+
+    float duration;
+};
+static_assert(sizeof(BuffAppliedPayload) == 24);
+
 #pragma pack(pop)
 
 inline size_t RequestPayloadSize(uint16_t id)
@@ -813,6 +828,7 @@ inline size_t RequestPayloadSize(uint16_t id)
     case NetPackets::PacketId::C2S_UPGRADE_STAT_REQUEST:
         return sizeof(UpgradeStatRequestPayload);
     case NetPackets::PacketId::C2S_UPGRADE_SKILL_REQUEST:
+    case NetPackets::PacketId::C2S_CHOOSE_CLASS_REQUEST:
         return sizeof(UpgradeSkillRequestPayload);
     case NetPackets::PacketId::C2S_RESET_STATS_REQUEST:
         return sizeof(ResetStatsRequestPayload);
@@ -1208,12 +1224,13 @@ inline bool DecodeRequest(uint16_t id, const char *bytes, size_t size, Request &
         return true;
     }
     case NetPackets::PacketId::C2S_UPGRADE_SKILL_REQUEST:
+    case NetPackets::PacketId::C2S_CHOOSE_CLASS_REQUEST:
     {
         UpgradeSkillRequestPayload payload;
 
         std::memcpy(&payload, bytes, sizeof payload);
 
-        request.kind = RequestKind::UpgradeSkill;
+        request.kind = static_cast<NetPackets::PacketId>(id) == NetPackets::PacketId::C2S_CHOOSE_CLASS_REQUEST ? RequestKind::ChooseClass : RequestKind::UpgradeSkill;
 
         request.requestId = payload.requestId;
 
@@ -1737,6 +1754,7 @@ inline std::vector<char> EncodeEvent(const Event &event)
         payload.value = event.value;
 
         payload.duration = event.duration;
+        payload.baseMoveSpeed = event.baseMoveSpeed;
 
         return Encode(static_cast<uint16_t>(NetPackets::PacketId::S2C_STATS), payload);
     }
@@ -1854,6 +1872,7 @@ inline std::vector<char> EncodeEvent(const Event &event)
 
         return Encode(static_cast<uint16_t>(NetPackets::PacketId::S2C_GROWTH), payload);
     }
+    case EventKind::ClassState:
     case EventKind::SkillRank:
     {
         SkillRankPayload payload{};
@@ -1878,7 +1897,13 @@ inline std::vector<char> EncodeEvent(const Event &event)
 
         payload.hitTime = event.hitTime;
 
-        return Encode(static_cast<uint16_t>(NetPackets::PacketId::S2C_SKILL_RANK), payload);
+        return Encode(static_cast<uint16_t>(event.kind == EventKind::ClassState ? NetPackets::PacketId::S2C_CLASS_STATE : NetPackets::PacketId::S2C_SKILL_RANK), payload);
+    }
+    case EventKind::BuffApplied:
+    {
+        BuffAppliedPayload payload{event.entity, event.epoch, event.serverTime, event.definition, event.duration};
+
+        return Encode(static_cast<uint16_t>(NetPackets::PacketId::S2C_BUFF_APPLIED), payload);
     }
     default:
         throw std::invalid_argument("Unknown server packet kind");

@@ -9,7 +9,6 @@ using UnityEngine.ResourceManagement.AsyncOperations;
 using EverWind.Gameplay;
 public static class PackedGatherPlayChecks
 {
- [MenuItem("Tools/EverWind/Verify packed gathering (Play Mode)")]
  static async void Menu(){try{Debug.Log(await Run());}catch(Exception e){Debug.LogException(e);}}
  public static async Task<string> Run()
  {

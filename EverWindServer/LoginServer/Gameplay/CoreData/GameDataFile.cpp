@@ -106,6 +106,21 @@ GameDataHub GameDataFile::Load(const std::string &path)
 
                 data.skills.emplace(id, v);
             }
+            else if (type == "skillbuff")
+            {
+                row >> id;
+
+                auto &skill = data.skills.at(id);
+
+                row >> skill.buffDuration >> skill.buffStats.attack >> skill.buffStats.defence >> skill.buffStats.speed;
+
+                key(std::to_string(id));
+
+                if (skill.kind != SkillKind::Buff)
+                {
+                    throw std::runtime_error("skillbuff requires skill kind 3");
+                }
+            }
             else if (type == "skillhit")
             {
                 int index = 0;
@@ -291,6 +306,17 @@ GameDataHub GameDataFile::Load(const std::string &path)
 
                 row >> id >> v.visual >> v.stats.attack >> v.stats.defence >> v.stats.moveSpeed >> v.hp >> v.radius >> v.experience >> v.attackSkill >> v.attackCooldown;
 
+                // 기존 정의에 리스폰 필드가 없으면 기본값을 사용한다.
+                if (!row.fail() && !row.eof())
+                {
+                    row >> std::ws;
+
+                    if (!row.eof())
+                    {
+                        row >> v.respawnSeconds;
+                    }
+                }
+
                 key(std::to_string(id));
 
                 data.monsters.emplace(id, v);
@@ -346,9 +372,9 @@ GameDataHub GameDataFile::Load(const std::string &path)
         }
     }
 
-    for (const auto &[id, skill] : data.skills)
+    for (const auto &entry : data.skills)
     {
-        if (skill.kind != SkillKind::Buff && !ranks.count(id))
+        if (!ranks.count(entry.first))
         {
             throw std::runtime_error("Missing skill rank table");
         }

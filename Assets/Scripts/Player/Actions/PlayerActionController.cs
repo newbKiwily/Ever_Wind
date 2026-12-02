@@ -11,21 +11,90 @@ public sealed class PlayerActionController : MonoBehaviour
     public PlayerServerTransmitter Actor;
 
     public MovementMotor Motor;
+    public GameObject TargetIndicatorPrefab;
+    GameObject targetIndicator;
 
     public ServerTransmitter SelectedTarget { get; private set; }
     public string LastResult { get; private set; } = "Idle";
 
     public bool AutoApproach = true;
-    public bool AllowFallbackCraftInput = true;
+
     public bool RouteSkillInputToUI;
 
-    public float TargetRadius = 50;
+    public float TargetRadius = 10;
 
     readonly List<ServerTransmitter> targetCandidates = new List<ServerTransmitter>();
+    readonly List<int> hpTargets = new List<int>(PlayEvents.EnemyHpCapacity);
+    bool observedCombat;
 
+    void OnEnable()
+    {
+        PlayEvents.UINearbyEnemiesRequested += ScanEnemies;
+        Canvas.willRenderCanvases += PublishEnemyPositions;
+    }
+    void ScanEnemies()
+    {
+        if (Actor != null && Actor.IsLocal && Actor.Transport != null && Actor.Transport.Ready && Actor.Hp > 0 && Actor.State.Current.Mode == PlayerMode.Combat) RefreshTargets();
+    }
+    void ClearEnemyTargets()
+    {
+        targetCandidates.Clear();
+        SelectTarget(null);
+        if (targetIndicator != null) targetIndicator.SetActive(false);
+        hpTargets.Clear();
+        PlayEvents.EvUIEnemyTargets(Array.Empty<UIEnemyData>());
+    }
+    public UIEnemyData[] EnemyValues()
+    {
+        var enemies = new List<UIEnemyData>(); var camera = Camera.main;
+        foreach (int id in hpTargets)
+            if (Actor.Registry.TryGet(id, out var entity) && entity is MonsterServerTransmitter monster && monster.Hp > 0 && monster.gameObject.activeInHierarchy)
+                enemies.Add(new UIEnemyData { Id = id, Hp = monster.Hp, MaxHp = monster.MaxHp, Position = monster.transform.position, ScreenPosition = camera != null ? camera.WorldToScreenPoint(monster.transform.position + Vector3.up * 2.3f) : new Vector3(0, 0, -1) });
+        return enemies.ToArray();
+    }
+    void PublishEnemyPositions()
+    {
+        if (Actor == null || Actor.Transport == null || !Actor.Transport.Ready)
+        {
+            if (hpTargets.Count > 0) ClearEnemyTargets();
+            return;
+        }
+        var camera = Camera.main;
+        for (int i = hpTargets.Count - 1; i >= 0; --i)
+        {
+            int id = hpTargets[i];
+            bool alive = Actor.Registry.TryGet(id, out var entity) && entity is MonsterServerTransmitter monster && monster.Hp > 0 && monster.gameObject.activeInHierarchy;
+            PlayEvents.EvUIEnemyPosition(new UIEnemyPosition { Id = id, Removed = !alive, ScreenPosition = alive && camera != null ? camera.WorldToScreenPoint(entity.transform.position + Vector3.up * 2.3f) : new Vector3(0, 0, -1) });
+            if (!alive) hpTargets.RemoveAt(i);
+        }
+    }
     public void SelectTarget(ServerTransmitter target)
     {
         SelectedTarget = target;
+    }
+
+    void LateUpdate()
+    {
+        var monster = SelectedTarget as MonsterServerTransmitter;
+        bool visible = Actor != null && Actor.Transport != null && Actor.Transport.Ready &&
+                       Actor.Hp > 0 && monster != null && monster.Hp > 0 && monster.gameObject.activeInHierarchy;
+        if (!visible)
+        {
+            if (targetIndicator != null) targetIndicator.SetActive(false);
+            return;
+        }
+        if (targetIndicator == null)
+        {
+            if (TargetIndicatorPrefab == null) return;
+            targetIndicator = Instantiate(TargetIndicatorPrefab);
+        }
+        // 발밑에 붙여 보간 이동도 함께 따라가며, 지면 겹침만 조금 띄운다.
+        targetIndicator.transform.SetParent(monster.transform, false);
+        targetIndicator.transform.localPosition = Vector3.up * .05f;
+        targetIndicator.transform.rotation = Quaternion.identity;
+        float diameter = Mathf.Max(1.2f, monster.Radius * 2 + .4f);
+        targetIndicator.transform.localScale = Vector3.one * diameter;
+        targetIndicator.SetActive(true);
     }
 
     PlayerAction current;
@@ -59,12 +128,20 @@ public sealed class PlayerActionController : MonoBehaviour
 
     void Update()
     {
-        if (Actor == null || !Actor.IsLocal || !Actor.Transport.Ready)
+        if (Actor == null || !Actor.IsLocal || !Actor.Transport.Ready || Actor.Registry.Progression.CharacterClass == 0)
         {
             return;
         }
 
         requestAge += Time.unscaledDeltaTime;
+
+        bool combat = Actor.State.Current.Mode == PlayerMode.Combat;
+        if (combat != observedCombat)
+        {
+            observedCombat = combat;
+            if (combat) RefreshTargets();
+            else ClearEnemyTargets();
+        }
 
         if (requestAge > 6 && waiting)
         {
@@ -151,18 +228,13 @@ public sealed class PlayerActionController : MonoBehaviour
                 {
                     if (Actor.Registry.Catalog.HasSkill(i))
                     {
-                        RequestAttack(i);
+                        RequestAttack(Actor.Registry.Progression.SkillId(i));
                     }
                 }
         }
 
         if (acceptInput && InputManager.Current.GetInteractDown())
             RequestGather();
-        if (acceptInput && AllowFallbackCraftInput && Input.GetKeyDown(KeyCode.C))
-        {
-            RequestCraft(1);
-        }
-
         if (acceptInput && Input.GetKeyDown(KeyCode.R))
             RequestMode(Actor.State.Current.Mode == PlayerMode.Combat ? PlayerMode.NonCombat : PlayerMode.Combat);
         var executing = current;
@@ -204,7 +276,7 @@ public sealed class PlayerActionController : MonoBehaviour
         FaceSelectedTarget();
     }
 
-    void RefreshTargets()
+    public IReadOnlyList<ServerTransmitter> RefreshTargets()
     {
         targetCandidates.Clear();
 
@@ -223,10 +295,16 @@ public sealed class PlayerActionController : MonoBehaviour
             return order != 0 ? order : a.EntityId.CompareTo(b.EntityId);
 
         });
+
+        hpTargets.Clear();
+        if (Actor.State.Current.Mode == PlayerMode.Combat)
+            for (int i = 0; i < targetCandidates.Count && i < PlayEvents.EnemyHpCapacity; ++i) hpTargets.Add(targetCandidates[i].EntityId);
+        PlayEvents.EvUIEnemyTargets(EnemyValues());
+        return targetCandidates;
     }
 
     bool IsAvailableMonster(ServerTransmitter target) =>
-        target is MonsterServerTransmitter monster && monster.Hp > 0 &&
+        target is MonsterServerTransmitter monster && monster.Hp > 0 && monster.gameObject.activeInHierarchy &&
         (target.transform.position - transform.position).sqrMagnitude <= TargetRadius *TargetRadius;
     public void ChangeTarget()
     {
@@ -276,11 +354,18 @@ public sealed class PlayerActionController : MonoBehaviour
         }
 
         var definition = Actor.Registry.Catalog.Skill(skill);
-        if (definition == null || definition.Kind == SkillKind.Buff)
+        if (definition == null || !definition.CanExecute)
         {
             LastResult = "Skill is not implemented";
             return;
         }
+
+        if (definition is BuffSkill)
+        {
+            BeginIntent(RequestKind.Attack, 0, skill);
+            return;
+        }
+
         // RO 생성 위치와 무관하게 모든 공격은 사거리 확인용 대상을 가진다.
         if (!IsAvailableMonster(SelectedTarget))
         {
@@ -431,7 +516,7 @@ public sealed class PlayerActionController : MonoBehaviour
         }
 
         float reach = intentKind == RequestKind.Attack ? Actor.Registry.SkillReach(intentSkill) : 1.2f;
-        if (intentKind == RequestKind.Attack && !IsAvailableMonster(target))
+        if (intentKind == RequestKind.Attack && !(Actor.Registry.Catalog.Skill(intentSkill) is BuffSkill) && !IsAvailableMonster(target))
         {
             LastResult = ActionResult.TargetLost.ToString();
             ClearIntent();
@@ -736,6 +821,12 @@ public sealed class PlayerActionController : MonoBehaviour
 
     void OnDisable()
     {
+        PlayEvents.UINearbyEnemiesRequested -= ScanEnemies;
+        Canvas.willRenderCanvases -= PublishEnemyPositions;
+        ClearEnemyTargets();
+        observedCombat = false;
+        if (targetIndicator != null) Destroy(targetIndicator);
+        targetIndicator = null;
         ClearIntent();
 
         StopCurrent();

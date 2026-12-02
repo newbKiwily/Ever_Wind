@@ -24,6 +24,7 @@ public enum PacketType : ushort
     C2S_UPGRADE_SKILL_REQUEST = 0x615,
     C2S_RESET_STATS_REQUEST = 0x616,
     C2S_RESET_SKILLS_REQUEST = 0x617,
+    C2S_CHOOSE_CLASS_REQUEST = 0x618,
     S2C_ACK = 0x701,
     S2C_WELCOME = 0x702,
     S2C_SPAWN = 0x703,
@@ -44,6 +45,8 @@ public enum PacketType : ushort
     S2C_SAVED = 0x712,
     S2C_GROWTH = 0x713,
     S2C_SKILL_RANK = 0x714,
+    S2C_BUFF_APPLIED = 0x715,
+    S2C_CLASS_STATE = 0x716,
     C2S_LOGIN_REQ = 0x100,
     S2C_LOGIN_ACK = 0x101,
 
@@ -142,33 +145,6 @@ public struct PKT_SIGNUP_ACK
 }
 
 [StructLayout(LayoutKind.Sequential, Pack = 1)]
-public struct PKT_MOVE_SYNC
-{
-    public int UserDBID;
-    public float PosX, PosY, PosZ;
-    public float Speed;
-    public uint Timestamp;
-}
-
-[StructLayout(LayoutKind.Sequential, Pack = 1)]
-public struct PKT_PLAYER_LIST_ACK
-{
-    public int UserDBID;
-}
-
-[StructLayout(LayoutKind.Sequential, Pack = 1)]
-public struct PKT_PLAYER_LIST_RUNTIME_ACK
-{
-    public int UserDBID;
-}
-
-[StructLayout(LayoutKind.Sequential, Pack = 1)]
-public struct PKT_LOGOUT_ACK
-{
-    public int UserDBID;
-}
-
-[StructLayout(LayoutKind.Sequential, Pack = 1)]
 public unsafe struct PKT_INVENTORY_ITEM
 {
     public fixed byte ItemId[32];
@@ -189,99 +165,6 @@ public struct PKT_USERSTAT
 }
 
 [StructLayout(LayoutKind.Sequential, Pack = 1)]
-public struct PKT_ENEMY_SPAWN
-{
-    public int InstanceId;
-    public int EnemyId;
-    public float PosX, PosY, PosZ;
-};
-
-[StructLayout(LayoutKind.Sequential, Pack = 1)]
-public struct PKT_C2S_ATTACK_REQ
-{
-    public int InstanceId;
-    public float Damage;
-}
-
-[StructLayout(LayoutKind.Sequential, Pack = 1)]
-public struct PKT_S2C_ENEMY_DAMAGED
-{
-    public int InstanceId;
-    public float CurrentHp;
-    public float DamageAmount;
-    public int OwnerDbId;
-}
-
-[StructLayout(LayoutKind.Sequential, Pack = 1)]
-public struct PKT_ENEMY_MOVE_SYNC
-{
-    public int InstanceId;
-    public float PosX, PosY, PosZ;
-}
-
-[StructLayout(LayoutKind.Sequential, Pack = 1)]
-public struct PKT_ENEMY_ATTACK_ANIM
-{
-    public int InstanceId;
-}
-
-[StructLayout(LayoutKind.Sequential, Pack = 1)]
-public struct PKT_ONESHOT_ANIM_SYNC
-{
-    public int UserDBID;
-    public int AnimCode;
-}
-
-[StructLayout(LayoutKind.Sequential, Pack = 1)]
-public struct PKT_INTERACT_SYNC
-{
-    public int UserDBID;
-    public byte IsStart;
-}
-
-[StructLayout(LayoutKind.Sequential, Pack = 1)]
-public struct PKT_DEAD_SYNC
-{
-    public int UserDBID;
-    public byte IsStart;
-}
-
-[StructLayout(LayoutKind.Sequential, Pack = 1)]
-public struct PKT_COMBAT_STATE_SYNC
-{
-    public int UserDBID;
-    public byte IsCombat;
-}
-
-[StructLayout(LayoutKind.Sequential, Pack = 1)]
-public struct PKT_MAP_CHANGE_REQ
-{
-    public int UserDBID;
-    public int TargetMapId;
-}
-
-[StructLayout(LayoutKind.Sequential, Pack = 1)]
-public struct PKT_MAP_CHANGE_ACK
-{
-    public int MapId;
-    public float PosX;
-    public float PosY;
-    public float PosZ;
-}
-
-[StructLayout(LayoutKind.Sequential, Pack = 1)]
-public struct PKT_C2S_ENEMY_DEAD_REQ
-{
-    public int InstanceId;
-}
-
-[StructLayout(LayoutKind.Sequential, Pack = 1)]
-public struct PKT_S2C_ENEMY_DEAD_ACK
-{
-    public int InstanceId;
-}
-
-[StructLayout(LayoutKind.Sequential, Pack = 1)]
 public unsafe struct PKT_QUEST_DATA
 {
     public int QuestId;
@@ -289,10 +172,4 @@ public unsafe struct PKT_QUEST_DATA
     public int RewardClaimed;
     public int ConditionCount;
     public fixed int CurrentCounts[8];
-}
-
-[StructLayout(LayoutKind.Sequential, Pack = 1)]
-public struct PKT_QUEST_RESET
-{
-    public int UserDBID;
 }

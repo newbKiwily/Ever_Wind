@@ -7,12 +7,12 @@ namespace EverWind.Gameplay
 public sealed class AlivePresentation
 {
     private System.Action<Vector3, ServerMessage> reportDamage;
-    private System.Action<int, Vector3> playSwing;
     private readonly AliveServerTransmitter actor;
 
     private readonly ActionVisualProfile profile;
 
     private readonly Animator animator;
+    private readonly WeaponLocate[] weapons;
     private readonly Vector3 visualLocalPosition;
 
     private readonly HashSet<ulong> seen = new HashSet<ulong>();
@@ -39,29 +39,72 @@ public sealed class AlivePresentation
     private bool swing;
     private bool castPlayed;
     private GameObject castVisual;
-    private GameObject roVisual;
+    private readonly Dictionary<int, (double End, GameObject Visual)> buffVisuals = new Dictionary<int, (double, GameObject)>();
+    private readonly List<int> expiredBuffVisuals = new List<int>();
+    private GameObject runVisual;
+    private ParticleSystem[] runParticles;
+    private bool runEmitting, deathPlayed;
     private Vector3 roCenter;
-    private Quaternion roRotation;
+    private Vector3 skillEffectCenter;
     private AnimatorOverrideController skillController;
+    private WeaponAnimation weaponAnimation;
+    private readonly List<KeyValuePair<AnimationClip, AnimationClip>> overrides = new List<KeyValuePair<AnimationClip, AnimationClip>>();
 
     public uint PresentedActionCount { get; private set; }
     public bool HasAction => action != 0;
     public void Dispose()
     {
         reportDamage = null;
-        playSwing = null;
         ClearVisuals();
     }
 
     private void ClearVisuals()
     {
         ClearCastEffect();
-        if (roVisual != null) Object.Destroy(roVisual);
-        roVisual = null;
+        ClearBuffEffects();
+        if (runVisual != null) { runVisual.SetActive(false); Object.Destroy(runVisual); }
+        runVisual = null;
+        runParticles = null;
+        runEmitting = false;
         if (skillController != null) Object.Destroy(skillController);
         skillController = null;
     }
     public bool IsKnockedBack => actor.Mode != PlayerMode.Dead && (actor.Transport != null ? actor.Transport.EstimatedServerTime : Time.unscaledTimeAsDouble) < knockbackUntil;
+
+    private WeaponAnimation CurrentWeapon()
+    {
+        foreach (var weapon in weapons)
+            if (weapon != null && weapon.gameObject.activeSelf) return weapon.Animation;
+        return null;
+    }
+
+    private AnimationClip ResolveClip(string state)
+    {
+        if (kind == ActionKind.Attack && skillDefinition is BuffSkill buff && buff.Animation != null && state == StateName())
+            return buff.Animation;
+        var weaponClip = weaponAnimation != null ? weaponAnimation.ResolveClip(state) : null;
+        if (weaponClip != null) return weaponClip;
+        if (kind == ActionKind.Attack && skillDefinition != null && skillDefinition.Animation != null && state == StateName())
+            return skillDefinition.Animation;
+        return profile != null ? profile.ResolveClip(state, weaponAnimation) : null;
+    }
+
+    private void RefreshController()
+    {
+        weaponAnimation = CurrentWeapon();
+        if (animator == null || profile == null || profile.Controller == null) return;
+        if (skillController == null)
+        {
+            var source = profile.Controller as AnimatorOverrideController;
+            skillController = new AnimatorOverrideController(source != null ? source.runtimeAnimatorController : profile.Controller);
+            overrides.Clear();
+            skillController.GetOverrides(overrides);
+        }
+        for (int i = 0; i < overrides.Count; ++i)
+            overrides[i] = new KeyValuePair<AnimationClip, AnimationClip>(overrides[i].Key, ResolveClip(overrides[i].Key.name));
+        skillController.ApplyOverrides(overrides);
+        animator.runtimeAnimatorController = skillController;
+    }
 
     public void InterruptSuccess()
     {
@@ -73,20 +116,20 @@ public sealed class AlivePresentation
         }
     }
 
-    public AlivePresentation(AliveServerTransmitter actor, ActionVisualProfile profile, Animator animator, System.Action<Vector3, ServerMessage> reportDamage = null, System.Action<int, Vector3> playSwing = null)
+    public AlivePresentation(AliveServerTransmitter actor, ActionVisualProfile profile, Animator animator, System.Action<Vector3, ServerMessage> reportDamage = null)
     {
         this.reportDamage = reportDamage;
-        this.playSwing = playSwing;
         this.actor = actor;
 
         this.profile = profile;
 
         this.animator = animator;
+        weapons = animator != null ? animator.GetComponentsInChildren<WeaponLocate>(true) : System.Array.Empty<WeaponLocate>();
         visualLocalPosition = animator != null ? animator.transform.localPosition : Vector3.zero;
 
         if (animator != null && profile != null)
         {
-            animator.runtimeAnimatorController = profile.Controller;
+            RefreshController();
 
             animator.applyRootMotion = false;
 
@@ -121,22 +164,36 @@ public sealed class AlivePresentation
 
         swing = false;
 
+        deathPlayed = actor.Mode == PlayerMode.Dead;
+
         lastPosition = position;
 
         PresentedActionCount = 0;
 
         if (animator != null && animator.runtimeAnimatorController != null)
         {
-            if (profile != null) animator.runtimeAnimatorController = profile.Controller;
+            RefreshController();
             animator.transform.localPosition = visualLocalPosition;
             animator.Rebind();
 
-            animator.SetFloat("ActionSpeed", 1);
+            // Inactive prefab instances receive parameters on their first active Tick.
+            if (animator.isInitialized) animator.SetFloat("ActionSpeed", 1);
         }
     }
 
     public void Handle(ServerMessage message)
     {
+        if (message.Kind == EventKind.ClassState)
+        {
+            int index = message.Definition == 2 ? 1 : 0;
+            if (profile is PlayerVisualProfile playerProfile && playerProfile.Weapons != null && index < playerProfile.Weapons.Length)
+            {
+                var selected = playerProfile.Weapons[index].Animation;
+                foreach (var weapon in weapons)
+                    weapon.gameObject.SetActive(selected != null && weapon.Animation != null && weapon.Animation.name == selected.name);
+            }
+            RefreshController();
+        }
         if (message.Kind == EventKind.Spawn)
         {
             ResetForSpawn(message.Position);
@@ -159,8 +216,6 @@ public sealed class AlivePresentation
 
             ++PresentedActionCount;
             ClearCastEffect();
-            if (roVisual != null) Object.Destroy(roVisual);
-            roVisual = null;
             castPlayed = false;
             roCenter = message.Velocity;
 
@@ -171,6 +226,8 @@ public sealed class AlivePresentation
             skill = message.Definition;
             // 채집의 아이템 ID와 제작법 ID를 공격 스킬 ID로 해석하지 않는다.
             skillDefinition = kind == ActionKind.Attack && actor.Kind == EntityKind.Player ? actor.Registry?.Catalog?.Skill(skill) : null;
+            skillEffectCenter = actor.Registry != null && actor.Registry.TryGet(message.Target, out var effectTarget)
+                ? effectTarget.transform.position : actor.transform.position;
 
             start = message.Value;
 
@@ -180,19 +237,7 @@ public sealed class AlivePresentation
 
             if (animator != null)
             {
-                if (profile != null) animator.runtimeAnimatorController = profile.Controller;
-                if (skillDefinition != null && skillDefinition.Animation != null && profile != null)
-                {
-                    if (skillController != null) Object.Destroy(skillController);
-                    var source = profile.Controller as AnimatorOverrideController;
-                    skillController = new AnimatorOverrideController(source != null ? source.runtimeAnimatorController : profile.Controller);
-                    var overrides = new List<KeyValuePair<AnimationClip, AnimationClip>>();
-                    if (source != null) source.GetOverrides(overrides); else skillController.GetOverrides(overrides);
-                    for (int i = 0; i < overrides.Count; ++i)
-                        if (overrides[i].Key.name == StateName()) overrides[i] = new KeyValuePair<AnimationClip, AnimationClip>(overrides[i].Key, skillDefinition.Animation);
-                    skillController.ApplyOverrides(overrides);
-                    animator.runtimeAnimatorController = skillController;
-                }
+                RefreshController();
                 animator.SetInteger("ActionSlot", Slot());
 
                 animator.SetBool("ActionRunning", true);
@@ -215,12 +260,9 @@ public sealed class AlivePresentation
             }
         }
 
-        if (message.Kind == EventKind.ActionStarted) roRotation = actor.transform.rotation;
         if ((message.Kind == EventKind.ActionEnded || message.Kind == EventKind.ActionCancelled) && action == message.ActionId)
         {
             ClearCastEffect();
-            if (roVisual != null) Object.Destroy(roVisual);
-            roVisual = null;
             if (message.Kind == EventKind.ActionEnded && (kind == ActionKind.Gather || kind == ActionKind.Craft))
             {
                 var success = profile != null ? profile.ResolveClip("Success") : null;
@@ -239,8 +281,23 @@ public sealed class AlivePresentation
 
         double now = actor.Transport != null ? actor.Transport.EstimatedServerTime : Time.unscaledTimeAsDouble;
 
+        if (message.Kind == EventKind.BuffApplied && actor.Mode != PlayerMode.Dead)
+        {
+            double end = message.ServerTime + message.Duration;
+            if (end > now && actor.Registry?.Catalog?.Skill(message.Definition) is BuffSkill buff && buff.CastEffect != null)
+            {
+                if (buffVisuals.TryGetValue(message.Definition, out var current) && current.Visual != null)
+                    buffVisuals[message.Definition] = (end, current.Visual);
+                else
+                    buffVisuals[message.Definition] = (end, SpawnEffect(buff.CastEffect, followCaster: true, offset: buff.CastEffectOffset, rotation: buff.CastEffectRotation, scale: buff.CastEffectScale, loop: true));
+            }
+        }
+
         if (message.Mode == PlayerMode.Dead && (message.Kind == EventKind.Hit || message.Kind == EventKind.State))
+        {
             ClearCastEffect();
+            ClearBuffEffects();
+        }
 
         if (message.Kind == EventKind.State || message.Kind == EventKind.Spawn)
         {
@@ -270,6 +327,17 @@ public sealed class AlivePresentation
 
         if (message.Kind == EventKind.Hit)
         {
+            if (message.Mode == PlayerMode.Dead && actor.Kind == EntityKind.Monster && !deathPlayed)
+            {
+                deathPlayed = true;
+                if (profile != null && profile.ExperienceEffect != null && profile.ExperienceEffect.GetComponent<ExperienceParticles>() != null && actor.Registry != null &&
+                    actor.Registry.TryGet(message.Target, out var recipient) && recipient.Kind == EntityKind.Player)
+                {
+                    // Keep the effect in the map after the monster is hidden or reused.
+                    var effect = Object.Instantiate(profile.ExperienceEffect, message.Position + Vector3.up * .6f, Quaternion.identity, actor.transform.parent);
+                    effect.GetComponent<ExperienceParticles>().Begin(recipient.transform);
+                }
+            }
             InterruptSuccess();
             if (message.Mode == PlayerMode.Dead)
             {
@@ -319,7 +387,7 @@ public sealed class AlivePresentation
                 }
             }
 
-            SpawnEffect(profile != null ? profile.HitEffect : null);
+            SpawnEffect(profile != null ? profile.HitEffect : null, offset: profile != null ? profile.HitEffectOffset : Vector3.zero, rotation: profile != null ? profile.HitEffectRotation : Vector3.zero, scale: profile != null ? profile.HitEffectScale : Vector3.one);
 
             reportDamage?.Invoke(actor.transform.position, message);
         }
@@ -327,10 +395,20 @@ public sealed class AlivePresentation
 
     public void Tick(float dt)
     {
+        if (CurrentWeapon() != weaponAnimation) RefreshController();
         double now = actor.Transport != null ? actor.Transport.EstimatedServerTime : Time.unscaledTimeAsDouble;
 
         if (action == 0 || now >= start + duration || actor.Mode == PlayerMode.Dead)
             ClearCastEffect();
+
+        foreach (var entry in buffVisuals)
+        {
+            if (entry.Value.End > now) continue;
+            RemoveBuffVisual(entry.Value.Visual);
+            expiredBuffVisuals.Add(entry.Key);
+        }
+        foreach (int id in expiredBuffVisuals) buffVisuals.Remove(id);
+        expiredBuffVisuals.Clear();
 
         Vector3 position = actor.transform.position;
 
@@ -351,7 +429,7 @@ public sealed class AlivePresentation
             if (profile != null && profile.DeadHeightOffset != 0)
             {
                 var state = animator.GetCurrentAnimatorStateInfo(0);
-                float blend = actor.Mode == PlayerMode.Dead && state.IsName(profile.Dead) ? Mathf.SmoothStep(0, 1, Mathf.Clamp01(state.normalizedTime)) : 0;
+                float blend = actor.Mode == PlayerMode.Dead && state.IsName("Dead") ? Mathf.SmoothStep(0, 1, Mathf.Clamp01(state.normalizedTime)) : 0;
                 float parentScale = animator.transform.parent != null ? animator.transform.parent.lossyScale.y : 1;
                 // 시각 모델만 내려 서버 좌표와 이동/충돌 판정에는 영향을 주지 않는다.
                 animator.transform.localPosition = visualLocalPosition + Vector3.up * (profile.DeadHeightOffset * blend / Mathf.Max(.001f, parentScale));
@@ -368,48 +446,78 @@ public sealed class AlivePresentation
             animator.SetFloat("KnockbackSpeed", knockbackClip != null && knockbackDuration > 0 ? knockbackClip.length / knockbackDuration : 1);
             animator.SetBool("ActionRunning", action != 0);
 
-            var clip = action != 0 && kind == ActionKind.Attack && skillDefinition != null && skillDefinition.Animation != null ? skillDefinition.Animation : profile != null ? profile.ResolveClip(StateName()) : null;
+            var clip = ResolveClip(StateName());
 
             animator.SetFloat("ActionSpeed", clip != null && duration > 0 ? clip.length / duration : 1);
         }
 
-        if (action != 0 && kind == ActionKind.Attack && skillDefinition != null)
+        bool running = false;
+        if (animator != null && animator.runtimeAnimatorController != null && profile != null)
+        {
+            var state = animator.IsInTransition(0) ? animator.GetNextAnimatorStateInfo(0) : animator.GetCurrentAnimatorStateInfo(0);
+            running = moving && actor.Mode != PlayerMode.Dead && action == 0 && now >= hitUntil && now >= knockbackUntil &&
+                (state.IsName("Run") || state.IsName("CombatRun"));
+        }
+        UpdateRunEffect(running);
+        foreach (var weapon in weapons) weapon.Apply(actor.Mode == PlayerMode.Combat, running);
+
+        if (action != 0 && kind == ActionKind.Attack && skillDefinition != null && !(skillDefinition is BuffSkill))
         {
             float scale = skillDefinition.AuthoredTiming ? duration / skillDefinition.AttackDuration : 1;
             if (!castPlayed && now - start >= skillDefinition.CastEffectTime * scale)
             {
                 castPlayed = true;
                 if (now < start + duration && actor.Mode != PlayerMode.Dead)
-                    castVisual = SpawnEffect(skillDefinition.CastEffect, followCaster: true, offset: skillDefinition.CastEffectOffset, rotation: skillDefinition.CastEffectRotation);
-            }
-            if (skillDefinition.UsesRO && skillDefinition.RangeDetector != null)
-            {
-                float spawn = skillDefinition is RangedSkill ranged ? ranged.SpawnTime * scale : 0;
-                if (roVisual == null && now - start >= spawn)
-                {
-                    roVisual = Object.Instantiate(skillDefinition.RangeDetector.gameObject, roCenter, roRotation);
-                    foreach (var a in roVisual.GetComponentsInChildren<Animator>(true)) { a.applyRootMotion = false; a.fireEvents = false; }
-                }
-                if (roVisual != null) roVisual.transform.position = roCenter;
+                    castVisual = SpawnEffect(skillDefinition.CastEffect, followCaster: true, offset: skillDefinition.CastEffectOffset, rotation: skillDefinition.CastEffectRotation, scale: skillDefinition.CastEffectScale);
             }
         }
-        if (action != 0 && kind == ActionKind.Attack && !swing && now - start >= (skillDefinition != null ? skillDefinition.EffectDelay * (skillDefinition.AuthoredTiming ? duration / skillDefinition.AttackDuration : 1) : profile != null ? profile.SwingCue : .2f))
+        if (action != 0 && kind == ActionKind.Attack && !(skillDefinition is BuffSkill) && !swing && now - start >= SwingDelay())
         {
             swing = true;
 
             if (skillDefinition != null && skillDefinition.SwingEffect != null)
             {
-                SpawnEffect(skillDefinition.SwingEffect, skillDefinition.UsesRO ? (Vector3?)(roVisual != null ? roVisual.transform.position : roCenter) : null, offset: skillDefinition.SwingEffectOffset, rotation: skillDefinition.SwingEffectRotation);
-            }
-            else if (playSwing != null && actor.Kind == EntityKind.Player)
-            {
-                playSwing(skill, position);
+                SpawnEffect(skillDefinition.SwingEffect, skillDefinition.SwingOrigin == SkillEffectOrigin.Target ? skillEffectCenter : (Vector3?)actor.transform.position, offset: skillDefinition.SwingEffectOffset, rotation: skillDefinition.SwingEffectRotation, scale: skillDefinition.SwingEffectScale);
             }
             else
             {
-                SpawnEffect(profile != null ? profile.SwingEffect : null);
+                SpawnEffect(profile != null ? profile.SwingEffect : null, offset: profile != null ? profile.SwingEffectOffset : Vector3.zero, rotation: profile != null ? profile.SwingEffectRotation : Vector3.zero, scale: profile != null ? profile.SwingEffectScale : Vector3.one);
             }
         }
+    }
+
+    private float SwingDelay()
+    {
+        if (skillDefinition != null)
+            return skillDefinition.EffectDelay * (skillDefinition.AuthoredTiming ? duration / skillDefinition.AttackDuration : 1);
+        if (profile == null) return .2f;
+        // Profile cues use the source animation timeline, just like the entity preview.
+        // The server can shorten/lengthen that animation's actual execution time.
+        var clip = ResolveClip(StateName());
+        return clip != null && clip.length > 0 && duration > 0 ? profile.SwingCue * duration / clip.length : profile.SwingCue;
+    }
+
+    private void UpdateRunEffect(bool running)
+    {
+        if (running && runVisual == null && profile.RunEffect != null)
+        {
+            runVisual = Object.Instantiate(profile.RunEffect, actor.transform, false);
+            runVisual.transform.localPosition = profile.RunEffectOffset;
+            runVisual.transform.localScale = Vector3.Scale(profile.RunEffect.transform.localScale, profile.RunEffectScale);
+            runParticles = runVisual.GetComponentsInChildren<ParticleSystem>(true);
+            foreach (var ps in runParticles)
+            {
+                var main = ps.main;
+                main.loop = true;
+                main.stopAction = ParticleSystemStopAction.None;
+                main.simulationSpace = ParticleSystemSimulationSpace.World;
+                ps.Stop(false, ParticleSystemStopBehavior.StopEmittingAndClear);
+            }
+        }
+        if (runVisual == null || running == runEmitting) return;
+        runEmitting = running;
+        foreach (var ps in runParticles)
+            if (running) ps.Play(false); else ps.Stop(false, ParticleSystemStopBehavior.StopEmitting);
     }
 
     private int Slot()
@@ -420,8 +528,8 @@ public sealed class AlivePresentation
 
     private string StateName()
     {
-        return Slot() <= 5 ? "Skill" + Slot() : Slot() == 7 ? "Craft"
-                                                            : "Gather";
+        int slot = Slot();
+        return slot <= 5 ? SkillDefinition.AnimationState(slot) : slot == 7 ? "Craft" : "Gather";
     }
 
     private void ClearCastEffect()
@@ -432,7 +540,20 @@ public sealed class AlivePresentation
         castVisual = null;
     }
 
-    private GameObject SpawnEffect(GameObject prefab, Vector3? at = null, bool followCaster = false, Vector3 offset = default, Vector3 rotation = default)
+    private void ClearBuffEffects()
+    {
+        foreach (var entry in buffVisuals) RemoveBuffVisual(entry.Value.Visual);
+        buffVisuals.Clear();
+    }
+
+    private static void RemoveBuffVisual(GameObject visual)
+    {
+        if (visual == null) return;
+        visual.SetActive(false);
+        Object.Destroy(visual);
+    }
+
+    private GameObject SpawnEffect(GameObject prefab, Vector3? at = null, bool followCaster = false, Vector3 offset = default, Vector3 rotation = default, Vector3? scale = null, bool loop = false)
     {
         if (prefab == null)
         {
@@ -441,12 +562,21 @@ public sealed class AlivePresentation
 
         var instance = followCaster ? Object.Instantiate(prefab, actor.transform, false)
             : Object.Instantiate(prefab, (at ?? actor.transform.position + (profile != null ? profile.EffectOffset : Vector3.up)) + actor.transform.TransformDirection(offset), actor.transform.rotation * Quaternion.Euler(rotation));
+        instance.transform.localScale = Vector3.Scale(prefab.transform.localScale, scale ?? Vector3.one);
         if (followCaster)
         {
             instance.transform.localPosition = (profile != null ? profile.EffectOffset : Vector3.up) + offset;
             instance.transform.localRotation = Quaternion.Euler(rotation);
             foreach (var ps in instance.GetComponentsInChildren<ParticleSystem>(true))
-            { var main = ps.main; main.simulationSpace = ParticleSystemSimulationSpace.Local; }
+            {
+                var main = ps.main;
+                main.simulationSpace = ParticleSystemSimulationSpace.Local;
+                if (!loop) continue;
+                ps.Stop(false, ParticleSystemStopBehavior.StopEmittingAndClear);
+                main.loop = true;
+                main.stopAction = ParticleSystemStopAction.None;
+                if (ps.gameObject.activeInHierarchy) ps.Play(false);
+            }
         }
 
         if (!followCaster) Object.Destroy(instance, 3);

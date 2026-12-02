@@ -20,9 +20,14 @@ Error AttackTargetValidator::Validate(const ValidationContext &context) const
 
     auto skill = c.player.FindSkill(c.request.definition);
 
-    if (!skill || skill->definition->kind == SkillKind::Buff)
+    if (!skill)
     {
         return Error::Restricted;
+    }
+
+    if (skill->definition->kind == SkillKind::Buff)
+    {
+        return c.request.target == 0 ? Error::None : Error::BadRequest;
     }
 
     auto t = world.Target(c.request.target, c.player.map);

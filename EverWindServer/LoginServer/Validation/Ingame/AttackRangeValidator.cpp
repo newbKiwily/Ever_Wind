@@ -18,18 +18,14 @@ Error AttackRangeValidator::Validate(const ValidationContext &context) const
 
     const auto &c = *context.game;
 
-    auto target = world.Target(c.request.target, c.player.map);
     auto skill = c.player.FindSkill(c.request.definition);
 
-    if (skill && skill->definition->ro)
+    if (skill && skill->definition->kind == SkillKind::Buff)
     {
-        const auto &point = c.request.position;
-
-        if (!std::isfinite(point.x) || !std::isfinite(point.y) || !std::isfinite(point.z) || std::abs(point.y - c.player.p.y) > 10 || Distance(c.player.p, point) > skill->definition->reach + c.player.radius)
-        {
-            return Error::OutOfRange;
-        }
+        return Error::None;
     }
+
+    auto target = world.Target(c.request.target, c.player.map);
 
     if (!target)
     {
@@ -41,7 +37,22 @@ Error AttackRangeValidator::Validate(const ValidationContext &context) const
         return Error::BadRequest;
     }
 
-    return world.InRange(c.player, *target, skill->definition->reach)
+    const auto &definition = *skill->definition;
+
+    if (definition.ro)
+    {
+        const auto &point = c.request.position;
+
+        // 대상 중심 RO의 생성점도 자동 접근과 같은 대상 반경을 허용한다.
+        float centerReach = definition.reach + c.player.radius + (definition.requiresTarget ? target->radius : 0);
+
+        if (!std::isfinite(point.x) || !std::isfinite(point.y) || !std::isfinite(point.z) || std::abs(point.y - c.player.p.y) > 10 || Distance(c.player.p, point) > centerReach)
+        {
+            return Error::OutOfRange;
+        }
+    }
+
+    return world.InRange(c.player, *target, definition.reach)
                ? Error::None
                : Error::OutOfRange;
 }

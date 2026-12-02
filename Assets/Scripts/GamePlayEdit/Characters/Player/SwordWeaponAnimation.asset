@@ -1,0 +1,24 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4cfa5e9c5d627ba43ba405df2a274ab8, type: 3}
+  m_Name: SwordWeaponAnimation
+  m_EditorClassIdentifier: Assembly-CSharp::EverWind.Gameplay.WeaponAnimation
+  CombatIdle: {fileID: -203655887218126122, guid: 7b1f5e568d350eb459273e8da97bb81a, type: 3}
+  CombatRun: {fileID: -203655887218126122, guid: fa6ef786a5493024a9a799b24a351c3a, type: 3}
+  Idle: {fileID: 7400000, guid: 19461e490ece6fb4091eb895decb51c6, type: 3}
+  Run: {fileID: 7400000, guid: 8fe51282281116f41bae153be0a57640, type: 3}
+  Skills:
+  - {fileID: -203655887218126122, guid: 0630453d3f3204842b4c9274ee55986b, type: 3}
+  - {fileID: -203655887218126122, guid: 3cf3b0bc951038f458fff72e90d9209c, type: 3}
+  - {fileID: -203655887218126122, guid: c27aeb168e0e11b4fbd8e1ad4b8375df, type: 3}
+  - {fileID: 0}
+  - {fileID: -203655887218126122, guid: a7226ce5de7f22945986888c69337d9d, type: 3}

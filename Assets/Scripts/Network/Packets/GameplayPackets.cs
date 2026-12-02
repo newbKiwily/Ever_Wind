@@ -479,6 +479,7 @@ public unsafe struct StatsPayload
     public int Target;
     public float Value;
     public float Duration;
+    public float BaseMoveSpeed;
 }
 
 [StructLayout(LayoutKind.Sequential, Pack = 1)]
@@ -561,6 +562,16 @@ public unsafe struct SkillRankPayload
     public float Value;
     public float Duration;
     public float HitTime;
+}
+
+[StructLayout(LayoutKind.Sequential, Pack = 1)]
+public struct BuffAppliedPayload
+{
+    public int Entity;
+    public uint Epoch;
+    public double ServerTime;
+    public int Definition;
+    public float Duration;
 }
 
 }

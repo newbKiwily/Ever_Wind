@@ -9,7 +9,9 @@ public enum TutorialStep
     Combat,
     Interact,
     Craft,
-    Equip
+    Equip,
+    SkillPoints,
+    StatPoints
 }
 
 public class TutorialGuide : MonoBehaviour
@@ -52,6 +54,8 @@ public class TutorialGuide : MonoBehaviour
         _stateTable.Add(TutorialStep.Interact, new InteractStep());
         _stateTable.Add(TutorialStep.Craft, new CraftStep());
         _stateTable.Add(TutorialStep.Equip, new EquipStep());
+        _stateTable.Add(TutorialStep.SkillPoints, new EquipStep());
+        _stateTable.Add(TutorialStep.StatPoints, new EquipStep());
 
         // 초깃값을 추측하지 않고 서버의 Tutorial 이벤트를 기다린다.
 
@@ -68,7 +72,11 @@ public class TutorialGuide : MonoBehaviour
 
     public void CompleteTutorial()
     {
-        if (!applyingServer && RequestAdvance != null) { RequestAdvance(5); return; }
+        if (!applyingServer && RequestAdvance != null)
+        {
+            RequestAdvance((int)_currentStepType);
+            return;
+        }
         if (_currentStep != null)
         {
             _currentStep.ExitStep(this);
@@ -91,7 +99,7 @@ public class TutorialGuide : MonoBehaviour
     {
         if (phase < -1 || phase >= _stateTable.Count) return;
         bool same = _hasActiveTutorial && phase == (int)_currentStepType;
-        bool completed = _hasActiveTutorial && _currentStepType == TutorialStep.Equip && phase < 0;
+        bool completed = _hasActiveTutorial && _currentStepType == TutorialStep.StatPoints && phase < 0;
         if (!same)
         {
             applyingServer = true;

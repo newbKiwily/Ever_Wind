@@ -67,6 +67,34 @@ MonoBehaviour:
     Definition: {fileID: 11400000, guid: 059ce1df980ad624e8552e4a12291c31, type: 2}
     Reach: 1.5
     Cooldown: 1
+  - Id: 4
+    Definition: {fileID: 11400000, guid: 2ab64641a1428f74e97b77749d4513f7, type: 2}
+    Reach: 0
+    Cooldown: 15
+  - Id: 5
+    Definition: {fileID: 11400000, guid: d1ca04f2b6ad96445b942bafecf0b356, type: 2}
+    Reach: 3
+    Cooldown: 5
+  - Id: 6
+    Definition: {fileID: 11400000, guid: 18791da6c5c2eaa4bac23cd613380a32, type: 2}
+    Reach: 8
+    Cooldown: 1
+  - Id: 7
+    Definition: {fileID: 11400000, guid: 93aa8e294ebda6542ad4f48a60af798c, type: 2}
+    Reach: 8
+    Cooldown: 5
+  - Id: 8
+    Definition: {fileID: 11400000, guid: 9dd514e5915954b49bf5dbca9debbaa1, type: 2}
+    Reach: 7
+    Cooldown: 5
+  - Id: 9
+    Definition: {fileID: 11400000, guid: 344cfec5ee78d234fb3a1d68e204529f, type: 2}
+    Reach: 10
+    Cooldown: 15
+  - Id: 13
+    Definition: {fileID: 11400000, guid: 5293da40f949ac249addb229f9fcc358, type: 2}
+    Reach: 0
+    Cooldown: 8
   Quests:
   - {fileID: 11400000, guid: 647d34cadc8550b4b90c2d1c9cd04221, type: 2}
   - {fileID: 11400000, guid: 9a5b5cb28abd79040b495de64dff5454, type: 2}

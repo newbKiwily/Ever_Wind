@@ -21,8 +21,20 @@ MonoBehaviour:
     m_SerializedLabels: []
     FlaggedDuringContentUpdateRestriction: 0
     m_FolderGuid: 
+  - m_GUID: 07b743e6aac48c744acb39d6d6176c1f
+    m_Address: Assets/Scripts/GamePlayEdit/Entities/Monster/Bear/BearVisual.prefab
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+    m_FolderGuid: 
   - m_GUID: 0d0d8d59a3fd90c45826e985cfc236e6
     m_Address: Assets/Scripts/GamePlayEdit/Skills/RO/Skill3RO.prefab
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+    m_FolderGuid: 
+  - m_GUID: 0e55aac91921272499150cfe0ad3f960
+    m_Address: Assets/Scripts/GamePlayEdit/Skills/RO/Skill7RO.prefab
     m_ReadOnly: 0
     m_SerializedLabels: []
     FlaggedDuringContentUpdateRestriction: 0
@@ -33,14 +45,128 @@ MonoBehaviour:
     m_SerializedLabels: []
     FlaggedDuringContentUpdateRestriction: 0
     m_FolderGuid: 
+  - m_GUID: 18791da6c5c2eaa4bac23cd613380a32
+    m_Address: Assets/Scripts/GamePlayEdit/Skills/Fireball.asset
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+    m_FolderGuid: 
+  - m_GUID: 21dbdc1b25c7fb84596cc12f5540e08d
+    m_Address: Assets/Scripts/GamePlayEdit/RuntimePrefabs/Boundary.prefab
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+    m_FolderGuid: 
+  - m_GUID: 2ab64641a1428f74e97b77749d4513f7
+    m_Address: Assets/Scripts/GamePlayEdit/Skills/Fury.asset
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+    m_FolderGuid: 
+  - m_GUID: 344cfec5ee78d234fb3a1d68e204529f
+    m_Address: Assets/Scripts/GamePlayEdit/Skills/Explosion.asset
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+    m_FolderGuid: 
+  - m_GUID: 3d909c715d266c541a6fb2294ab368ab
+    m_Address: Assets/Scripts/GamePlayEdit/RuntimePrefabs/Placement.prefab
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+    m_FolderGuid: 
+  - m_GUID: 418ea49fd3111584fba77a4b2d95df8d
+    m_Address: Assets/Scripts/GamePlayEdit/Skills/RO/UltiRO.prefab
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+    m_FolderGuid: 
+  - m_GUID: 5293da40f949ac249addb229f9fcc358
+    m_Address: Assets/Scripts/GamePlayEdit/Skills/Meditation.asset
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+    m_FolderGuid: 
+  - m_GUID: 5ed1ce41b41bf8a46a3e6dc5516c372f
+    m_Address: Assets/Scripts/GamePlayEdit/Entities/Monster/Bear/BearProfile.asset
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+    m_FolderGuid: 
   - m_GUID: 654d620e83d8d9e43b032aa53f279ed6
     m_Address: Assets/Scripts/GamePlayEdit/Skills/Slash.asset
     m_ReadOnly: 0
     m_SerializedLabels: []
     FlaggedDuringContentUpdateRestriction: 0
     m_FolderGuid: 
+  - m_GUID: 6d36fc8af7bdabd4383271ff1641df5f
+    m_Address: Assets/Scripts/GamePlayEdit/RuntimePrefabs/Monster.prefab
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+    m_FolderGuid: 
+  - m_GUID: 6f68d0c57014f0d4da742b15a064bb9d
+    m_Address: Assets/Scripts/GamePlayEdit/RuntimePrefabs/Resource.prefab
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+    m_FolderGuid: 
+  - m_GUID: 72d7875870cf16d42af1236bd9b096e3
+    m_Address: Assets/Scripts/GamePlayEdit/Skills/RO/Skill9RO.prefab
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+    m_FolderGuid: 
+  - m_GUID: 93aa8e294ebda6542ad4f48a60af798c
+    m_Address: Assets/Scripts/GamePlayEdit/Skills/Firewall.asset
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+    m_FolderGuid: 
+  - m_GUID: 9dd514e5915954b49bf5dbca9debbaa1
+    m_Address: Assets/Scripts/GamePlayEdit/Skills/Firepop.asset
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+    m_FolderGuid: 
   - m_GUID: 9fc0d4010bbf28b4594072e72b8655ab
     m_Address: InGame
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+    m_FolderGuid: 
+  - m_GUID: a7e97b1f25d2e5a498e3509f54725d8a
+    m_Address: Assets/Scripts/GamePlayEdit/Skills/RO/Skill8RO.prefab
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+    m_FolderGuid: 
+  - m_GUID: b43d720f66bf26b45abc2893895f5bc7
+    m_Address: Assets/Scripts/GamePlayEdit/RuntimePrefabs/Zone.prefab
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+    m_FolderGuid: 
+  - m_GUID: c2a75248ce02f374c9cdbeb0c934e74c
+    m_Address: Assets/Scripts/GamePlayEdit/RuntimePrefabs/Wall.prefab
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+    m_FolderGuid: 
+  - m_GUID: d1ca04f2b6ad96445b942bafecf0b356
+    m_Address: Assets/Scripts/GamePlayEdit/Skills/Ulti.asset
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+    m_FolderGuid: 
+  - m_GUID: debfe45cbfb070f40a1c194f0602a1a8
+    m_Address: Assets/Scripts/GamePlayEdit/RuntimePrefabs/OtherPlayer.prefab
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+    m_FolderGuid: 
+  - m_GUID: e98210fd0b0a7ab499ff50d2831c90cb
+    m_Address: Assets/Scripts/GamePlayEdit/RuntimePrefabs/LocalPlayer.prefab
     m_ReadOnly: 0
     m_SerializedLabels: []
     FlaggedDuringContentUpdateRestriction: 0

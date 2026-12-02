@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
+using EverWind.EntityEditing;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
@@ -14,13 +15,13 @@ namespace EverWind.MapEditing
         public const string Folder = MapEditorExport.MapsFolder + "/Props";
         const string Source = MapEditorExport.MapsFolder + "/Map1/Map1Visual.prefab";
 
-        [MenuItem("Tools/EverWind/Import Map1 Props")]
         public static void Build()
         {
             if (EditorApplication.isPlaying) throw new InvalidOperationException("편집 모드에서 실행하세요.");
             if (!AssetDatabase.IsValidFolder(Folder)) AssetDatabase.CreateFolder(MapEditorExport.MapsFolder, "Props");
             var scene = EditorSceneManager.NewPreviewScene();
             var map = PrefabUtility.LoadPrefabContents(Source);
+            bool generated = false;
             try
             {
                 Add("Monster_Skeleton", "Assets/Scripts/GamePlayEdit/Characters/Monsters/Skeleton/SkeletonVisual.prefab", MapPlacementKind.Monster, 1);
@@ -44,7 +45,7 @@ namespace EverWind.MapEditing
                         copy.transform.SetPositionAndRotation(Vector3.zero, Quaternion.identity);
                         var marker = copy.GetComponent<MapPlacement>() ?? copy.AddComponent<MapPlacement>();
                         marker.Kind = MapPlacementKind.Decoration;
-                        PrefabUtility.SaveAsPrefabAsset(copy, Folder + "/" + key + ".prefab");
+                        Save(copy, Folder + "/" + key + ".prefab");
                         UnityEngine.Object.DestroyImmediate(copy);
                     }
                 }
@@ -60,7 +61,7 @@ namespace EverWind.MapEditing
                     visual.transform.SetParent(root.transform, false);
                     var marker = root.AddComponent<MapPlacement>();
                     marker.Kind = kind; marker.DefinitionId = definition;
-                    PrefabUtility.SaveAsPrefabAsset(root, target);
+                    Save(root, target);
                     UnityEngine.Object.DestroyImmediate(root);
                 }
             }
@@ -68,6 +69,14 @@ namespace EverWind.MapEditing
             {
                 PrefabUtility.UnloadPrefabContents(map);
                 EditorSceneManager.ClosePreviewScene(scene);
+            }
+            if (generated) EntityEditorGenerate.BuildContent();
+
+            void Save(GameObject root, string path)
+            {
+                if (PrefabUtility.SaveAsPrefabAsset(root, path) == null)
+                    throw new IOException("배치용 프리팹을 저장하지 못했습니다. " + path);
+                generated = true;
             }
         }
     }

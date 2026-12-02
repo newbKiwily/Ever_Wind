@@ -1,4 +1,6 @@
 using System.Collections.Generic;
+using System.IO;
+using EverWind.EntityEditing;
 using UnityEditor;
 using UnityEngine;
 
@@ -17,7 +19,6 @@ public static class MapPrefabColliderSetup
         "Rocks"
     };
 
-    [MenuItem("Tools/EverWind/Setup Map Colliders")]
     public static void SetupMapCollidersFromMenu()
     {
         Run();
@@ -38,6 +39,7 @@ public static class MapPrefabColliderSetup
 
         AssetDatabase.SaveAssets();
         AssetDatabase.Refresh();
+        EntityEditorGenerate.BuildContent();
     }
 
     private static void SetupCollidersForPrefab(string prefabPath)
@@ -86,7 +88,8 @@ public static class MapPrefabColliderSetup
                 }
             }
 
-            PrefabUtility.SaveAsPrefabAsset(root, prefabPath);
+            if (PrefabUtility.SaveAsPrefabAsset(root, prefabPath) == null)
+                throw new IOException("맵 콜라이더 프리팹을 저장하지 못했습니다. " + prefabPath);
             Debug.Log($"[MapPrefabColliderSetup] {prefabPath}: added {addedMeshColliders} MeshCollider(s), {addedBoxColliders} BoxCollider(s), updated {updatedTriggerColliders} Collider(s) to trigger.");
         }
         finally

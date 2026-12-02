@@ -8,13 +8,14 @@ public sealed class CraftUI : UIListPanel
     public Transform IngredientContent;
     public TMP_Text SelectedName;
     public Image SelectedIcon;
+    public UIControlButton ExecuteButton;
     readonly Dictionary<int, Slot> ingredients = new Dictionary<int, Slot>();
     int selected;
     InGameUIState latest;
-    protected override void OnEnable() { PlayEvents.UIRecipeSelected += Select; base.OnEnable(); }
-    protected override void OnDisable() { PlayEvents.UIRecipeSelected -= Select; base.OnDisable(); }
-    void Select(int id) { selected = id; if (latest != null) Apply(latest); }
-    protected override void Apply(InGameUIState state)
+
+
+    public void Select(int id) { selected = id; if (latest != null) Apply(latest); }
+    public override void Apply(InGameUIState state)
     {
         latest = state;
         var data = new List<UISlotData>(); bool found = false;
@@ -39,6 +40,6 @@ public sealed class CraftUI : UIListPanel
             }
         }
         RenderInto(parts, ingredients, IngredientContent, IngredientPrefab);
-        PlayEvents.EvUIControlState(new UIControlState { Control = "craft:execute", Value = selected, Enabled = available });
+        ExecuteButton.SetState(new UIControlState { Control = "craft:execute", Value = selected, Enabled = available });
     }
 }

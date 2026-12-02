@@ -13,8 +13,6 @@ namespace EverWind.MapEditing
         public int InstanceId;
         public bool AlignRendererBottom = true;
         public float HeightOffset;
-        public bool OverrideRespawn;
-        [Min(0)] public float RespawnSeconds = 10;
     }
 }
 #endif

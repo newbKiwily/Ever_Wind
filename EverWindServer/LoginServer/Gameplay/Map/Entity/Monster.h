@@ -32,7 +32,7 @@ class Monster final : public Actor, public IDamageable
 
     std::unordered_map<int, double> cooldowns;
 
-    float respawnSeconds = 10;
+    float respawnSeconds = 0;
 
     Monster();
 

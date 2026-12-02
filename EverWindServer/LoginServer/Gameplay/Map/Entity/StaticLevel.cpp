@@ -10,6 +10,6 @@ StaticLevel::StaticLevel()
 
 Box StaticLevel::Footprint() const
 {
-    return {id, p.x, p.z, extent.x, extent.z};
+    return {id, p.x, p.z, extent.x * .5f, extent.z * .5f};
 }
 }
