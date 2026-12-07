@@ -2866,7 +2866,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::EverWind.Gameplay.NetworkClient
   Priority: 0
-  Host: 127.0.0.1
+  Host: 10.75.17.83
   Port: 4000
   UserDbId: 0
 --- !u!114 &1720247741
